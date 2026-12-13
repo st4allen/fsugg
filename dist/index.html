@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FSUGG：EA SPORTS FC 27 Web App 社区维护脚本，安装、更新与开源贡献。">
+  <title>FSUGG · 社区维护版</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b1420; color: #e8f1fa; }
+    body { max-width: 900px; margin: auto; padding: 64px 24px; line-height: 1.7; }
+    h1 { font-size: clamp(3rem, 9vw, 5rem); margin: 0; letter-spacing: -.05em; }
+    h2 { font-size: 1.3rem; }
+    a { color: #7de2d1; text-underline-offset: 4px; }
+    .label { color: #7de2d1; font-weight: 600; }
+    .intro { max-width: 650px; color: #b8c8d9; font-size: 1.15rem; }
+    .actions { display: flex; gap: 16px; flex-wrap: wrap; margin: 28px 0; }
+    .button { display: inline-block; padding: 12px 22px; border-radius: 10px; background: #7de2d1; color: #102027; font-weight: 700; text-decoration: none; }
+    .secondary { background: #1c2c3e; color: #e8f1fa; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+    .card { background: #132132; border: 1px solid #293e54; padding: 22px; border-radius: 14px; }
+    .warning { border-left: 3px solid #e9b96a; padding-left: 16px; color: #c7d3df; }
+    footer { margin-top: 36px; font-size: .9rem; color: #b8c8d9; }
+  </style>
+</head>
+<body>
+  <div class="label">开源社区 · FC 27 · v27.0.1</div>
+  <h1>FSUGG</h1>
+  <p class="intro">基于 FSU 的社区维护版，改进 SBC、积分求解、球员信息与转会操作。</p>
+  <nav class="actions" aria-label="安装与文档">
+    <a class="button" href="./fsugg.user.js">安装 FSUGG</a>
+    <a class="button secondary" href="https://github.com/st4allen/fsugg">GitHub · 中文文档</a>
+    <a class="button secondary" href="./index.en.html" lang="en" hreflang="en">English</a>
+  </nav>
+  <div class="grid">
+    <section class="card">
+      <h2>开始使用</h2>
+      <ol>
+        <li>先安装 <a href="https://www.tampermonkey.net/">Tampermonkey</a>。</li>
+        <li>点击安装，确认权限，刷新 EA Web App。</li>
+      </ol>
+    </section>
+    <section class="card">
+      <h2>一起改进</h2>
+      <p>欢迎报告问题、补充测试、改善翻译和提交 PR。不要在 Issue 中公开账户信息、令牌或未脱敏日志。</p>
+      <p><a href="https://github.com/st4allen/fsugg/issues">反馈问题</a> · <a href="https://github.com/st4allen/fsugg/pulls">贡献代码</a> · <a href="https://github.com/st4allen/fsugg/releases">备用下载</a></p>
+    </section>
+  </div>
+  <p class="warning">非 EA 官方项目。请自行评估 EA 条款与账户风险；买卖和提交 SBC 会影响真实资产。第三方数据与国内访问不保证可用。</p>
+  <footer>MIT · 基于 Futcd_kcka 的 FSU · 由 st4allen 和贡献者维护。<br>自动更新使用最新发布的 FSUGG 版本。<a href="./fsugg.meta.js">更新元数据</a> · <a href="./SHA256SUMS">校验和</a> · <a href="./LICENSE">许可证</a></footer>
+</body>
+</html>

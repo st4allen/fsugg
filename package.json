@@ -1,0 +1,16 @@
+{
+  "name": "fsugg",
+  "version": "27.0.1",
+  "private": true,
+  "description": "Community-maintained EA SPORTS FC 27 Web App userscript",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node --check fsugg.js",
+    "test": "node --test tests/*.test.cjs",
+    "build": "node scripts/build.mjs",
+    "validate": "npm run check && npm test && npm run build"
+  }
+}
