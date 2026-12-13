@@ -1,0 +1,13 @@
+name: Feature request / 功能建议
+description: Suggest a focused improvement / 提出改进建议
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and proposed behavior / 使用场景与预期行为
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and risks / 替代方案与风险

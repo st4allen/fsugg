@@ -1,0 +1,29 @@
+name: Bug report / 问题反馈
+description: Report a reproducible FSUGG problem / 提交可复现的问题
+body:
+  - type: markdown
+    attributes:
+      value: "Do not share credentials, cookies, session tokens, or personal account data. 请勿上传账户凭据、Cookie、会话令牌或未脱敏日志。"
+  - type: input
+    id: version
+    attributes:
+      label: FSUGG version / 脚本版本
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS, Tampermonkey version / 浏览器、系统、油猴版本
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected and actual result / 操作步骤、预期与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized logs or screenshots / 脱敏日志或截图
+      description: Include the relevant FUTGG/FSUGG log prefix and note any other enabled userscripts.

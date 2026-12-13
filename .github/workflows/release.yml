@@ -1,0 +1,67 @@
+name: Release and Pages
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: fsugg-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Validate and release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a release from main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate release
+        run: |
+          history=$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases --json tagName)
+          RELEASE_HISTORY="$history" npm run validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+      - uses: actions/configure-pages@v5
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release list --limit 100 --json tagName > "$RUNNER_TEMP/fsugg-releases.json"
+          if node --input-type=module -e \
+            'import fs from "node:fs"; const releases = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/fsugg-releases.json", "utf8")); process.exit(releases.some(r => r.tagName === process.env.RELEASE_TAG) ? 0 : 1);'
+          then
+            gh release upload "$RELEASE_TAG" \
+              dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS \
+              --verify-tag --title "FSUGG $RELEASE_TAG" --generate-notes
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy stable Pages
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
