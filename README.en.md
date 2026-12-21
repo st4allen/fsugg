@@ -27,7 +27,7 @@ See the [installation guide](./docs/installation-guide.md) for migration and tro
 
 ## Status and risks
 
-Current development version: **27.0.1**. First stable release planned: **27.1.0**. A local build or release-notes draft is not evidence of a live release.
+Current development version: **27.0.3** (pre-release). First stable release planned: **27.1.0**. A local build or release-notes draft is not evidence of a live release.
 
 - **Not affiliated with EA, FUT.GG, FUTBIN or other providers.** No promise of protection from account penalties.
 - Auctions, player moves and SBC submissions affect real assets. Review your selection and settings; do not trade or submit solely for debugging.

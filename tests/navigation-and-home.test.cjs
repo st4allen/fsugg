@@ -97,7 +97,7 @@ test("home keeps configuration, one project entry and the Bilibili tutorial with
     assert.deepEqual(Array.from(nativeCalls[0][1]), ["native-argument"]);
     assert.deepEqual(tiles.map(({ title }) => title), ["tile.settitle", "tile.projecttitle", "tile.tutorialtitle"]);
     assert.match(source, /"tile\.projecttitle": \["一起改进",/);
-    assert.match(source, /"tile\.projecttext": \["欢迎报告问题、贡献代码、改进功能。",/);
+    assert.match(source, /"tile\.projecttext": \["欢迎报告问题，贡献想法和代码。",/);
     assert.match(source, /"tile\.tutorialtitle": \["使用教程",/);
     tiles.forEach(({ click }) => click());
     assert.deepEqual(links.map(([url]) => url), ["https://github.com/st4allen/fsugg", "https://space.bilibili.com/278129481"]);

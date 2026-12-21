@@ -8,9 +8,14 @@
 
 [发布流程](./docs/release-guide.md) · [27.1.0 发布说明草稿](./docs/releases/v27.1.0.md) · [GitHub Releases](https://github.com/st4allen/fsugg/releases)
 
+## 27.0.3 — 2026-12-21（预发布）
+
+- 发布管线验证版本：用于端到端确认 CI、标签、GitHub Release 与 GitHub Pages 部署链路，内容与下方 `Unreleased` 相同，未新增功能。
+- 正式首发仍计划为27.1.0；本版本在 Releases 中应勾选“Pre-release”，不替代首发说明。
+
 ## Unreleased
 
-以下是拟用于首次正式发布的累计更新，目前对应开发版27.0.2。
+以下是拟用于首次正式发布的累计更新，目前对应开发版27.0.3（预发布）。
 
 ### 默认设置与球员卡信息
 

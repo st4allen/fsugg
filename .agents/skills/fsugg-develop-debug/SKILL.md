@@ -56,6 +56,9 @@ browser tool name or MCP server.
 
 ## Required boundaries
 
+- Every UI change must pass native-style desktop (1280×800, 1440×900) and mobile
+  (320px) viewport validation with real EA CSS and fonts; a simplified or hand-written
+  preview never counts as mobile end-to-end proof.
 - Do not print authentication objects or session IDs, even to diagnose a 401.
 - `Exchange Players` on the ordinary SBC right pane is a hidden duplicate submission
   entry. Keep its DOM insertion anchor; retain the main Submit button and FSUGG checks.
