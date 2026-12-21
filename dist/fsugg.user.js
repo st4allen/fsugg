@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.2
+// @version      27.0.4
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -599,6 +599,18 @@
         events.notice = function (text, type) {
             services.Notification.queue([fy(text), type]);
         };
+
+        // 同类失败只在冷却期内提示一次，避免查价失败刷屏
+        const noticeOnceAt = new Map();
+        events.noticeOnce = function (scope, text, type, cooldown = 600000) {
+            const key = `${scope}|${text}`;
+            const now = Date.now();
+            const last = noticeOnceAt.get(key);
+            if (last !== undefined && now - last < cooldown) return false;
+            noticeOnceAt.set(key, now);
+            events.notice(text, type);
+            return true;
+        };
         events.createLoadingProgress = () => {
             const layer = getAppMain()._UINotificationLayer.getView();
             const title = fy("loading.inventory.title");
@@ -696,7 +708,7 @@
             info.market.ts = Date.now();
             info.base.sId = services.Authentication.utasSession.id;
 
-            info.base.year = APP_YEAR_SHORT;
+            info.base.year = typeof APP_YEAR_SHORT === "number" ? APP_YEAR_SHORT : 27;
             MAX_NEW_ITEMS = 100;
 
              // 168 小时前时间戳
@@ -3165,7 +3177,7 @@
                 const futBinJson = JSON.parse(futBinResponse);
                 return futBinJson;
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 events.hideLoader();
                 throw error;
             }
@@ -3257,7 +3269,7 @@
                 return priceJson;
             } catch (error) {
                 if (!quiet) {
-                    events.notice(fy("notice.loaderror") + error, 2);
+                    events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                     events.hideLoader();
                 }
                 throw error;
@@ -3927,7 +3939,7 @@
                 //26.04 自动切换价格获取接口的脚本
                 GM_xmlhttpRequest({
                     method: "GET",
-                    url: `https://www.fut.gg/api/fut/player-prices/26/?ids=${_.random(20000, 39999)}`,
+                    url: `https://www.fut.gg/api/fut/player-prices/${info.base.year}/?ids=${_.random(20000, 39999)}`,
                     anonymous: false, // 关键：利用当前页面的已存 Cookie
                     headers: {
                         Accept: "application/json",
@@ -6522,7 +6534,7 @@
                 info.roster.data[pid] = priceJson;
                 return priceJson;
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 events.hideLoader();
                 throw error;
             }
@@ -11242,26 +11254,49 @@
                 e.setSubtext(fy("buyplayer.error.child3").slice(0, -1));
             }
         };
+        //查价失败后的熔断时间戳：避免一次 403 触发每张卡 6 次重试
+        let auctionBlockedAt = 0;
         function getAuctionPrice(i, p) {
             return new Promise((res) => {
+                //60 秒内已经失败过，直接返回空列表，不再发请求
+                if (Date.now() - auctionBlockedAt < 60000) {
+                    return res([]);
+                }
                 GM_xmlhttpRequest({
                     method: "GET",
-                    url: `https://utas.mob.v5.prd.futc-ext.gcp.ea.com/ut/game/fc26/transfermarket?num=21&start=0&type=player&maskedDefId=${i}&maxb=${p}`,
+                    url: `https://utas.mob.v5.prd.futc-ext.gcp.ea.com/ut/game/fc${info.base.year}/transfermarket?num=21&start=0&type=player&maskedDefId=${i}&maxb=${p}`,
                     headers: {
                         "Content-type": "application/json",
                         "X-UT-SID": info.base.sId,
                     },
                     onload: function (response) {
-                        if (response.status == 404 || response.status == 401) {
-                            info.base.sId =
-                                services.Authentication.utasSession.id;
-                            events.notice("notice.loaderror", 2);
-                        } else {
-                            res(JSON.parse(response.response).auctionInfo);
+                        if (response.status != 200) {
+                            //404/401 多半是会话过期，刷新 sId 供下次使用
+                            if (
+                                response.status == 404 ||
+                                response.status == 401
+                            ) {
+                                info.base.sId =
+                                    services.Authentication.utasSession.id;
+                            }
+                            auctionBlockedAt = Date.now();
+                            events.noticeOnce("auction", "notice.loaderror", 2);
+                            return res([]);
                         }
+                        let auctionInfo = [];
+                        try {
+                            auctionInfo =
+                                JSON.parse(response.response).auctionInfo || [];
+                        } catch (error) {
+                            auctionBlockedAt = Date.now();
+                            events.noticeOnce("auction", "notice.loaderror", 2);
+                        }
+                        res(auctionInfo);
                     },
                     onerror: function () {
-                        events.notice("notice.loaderror", 2);
+                        auctionBlockedAt = Date.now();
+                        events.noticeOnce("auction", "notice.loaderror", 2);
+                        res([]);
                     },
                 });
             });
@@ -12302,7 +12337,7 @@
                     return false;
                 }
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 if (
                     document
                         .querySelector(".ut-click-shield")
@@ -18233,7 +18268,7 @@
                     return JSON.parse(textResult);
                 }
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 events.hideLoader();
                 throw error;
             }
@@ -18297,7 +18332,7 @@
                 console.log(resultJson);
                 return resultJson;
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 events.hideLoader();
                 throw error;
             }
@@ -21505,7 +21540,7 @@
                 });
                 return info.futbinId[player.definitionId] || 0;
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 events.hideLoader();
                 throw error;
             }
@@ -21523,7 +21558,7 @@
                 });
                 return info.roster.data[defId];
             } catch (error) {
-                events.notice(fy("notice.loaderror") + error, 2);
+                events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
                 events.hideLoader();
                 throw error;
             }

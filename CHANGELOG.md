@@ -8,6 +8,13 @@
 
 [发布流程](./docs/release-guide.md) · [27.1.0 发布说明草稿](./docs/releases/v27.1.0.md) · [GitHub Releases](https://github.com/st4allen/fsugg/releases)
 
+## 27.0.4 — 2026-12-21（预发布）
+
+- 赛季号不再写死 `fc26`：改为从 EA 页面读取 `APP_YEAR_SHORT`（EA 自身用 `APP_YEAR - 2000` 拼出 `fc27`/`fc28`），转会市场查询与 fut.gg 价格探测都跟着动态走，换代后无需再改代码。取不到时兜底为 `27`。
+- 修复「读取数据失败 请检查网络403」刷屏：新增 `events.noticeOnce`，同类失败在 10 分钟冷却内只提示一次。
+- 修复「查最低价」在 403 时卡死：`getAuctionPrice` 之前只处理 404/401，遇到 403 时 Promise 既不成功也不失败，按钮永久转圈。现在任何非 200 都会返回空列表并提示一次，同时加 60 秒熔断，避免一张卡连发 6 次请求。
+- 已知限制：fut.gg 价格接口被 Cloudflare 拦截、futnext 返回空响应、futbin.org 相关接口返回 404，这些属上游变化，与赛季号无关，暂未修复。
+
 ## 27.0.3 — 2026-12-21（预发布）
 
 - 发布管线验证版本：用于端到端确认 CI、标签、GitHub Release 与 GitHub Pages 部署链路，内容与下方 `Unreleased` 相同，未新增功能。
