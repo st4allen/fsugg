@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.4
+// @version      27.0.5
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -544,8 +544,12 @@
                     weight: [1],
                 },
             },
-            apiPlatform: 1,
+            //1 futgg直连 2 代理futgg 3 futnext
+            //27.0.5 默认走 futnext：fut.gg 对国内 IP 会持续弹 Cloudflare 人机验证，直连基本拿不到数据
+            apiPlatform: 3,
             apiProxy: "",
+            //27.0.5 futbin.org 的接口已整体下线（全部 404），默认不再请求，避免刷屏和无效等待
+            futbinEnabled: false,
             futbinId: {},
             posIdToName: [
                 "GK",
@@ -3277,6 +3281,11 @@
         };
 
         events.externalRequest = (method, url, body, cType, timeout) => {
+            //27.0.5 futbin.org 接口已下线，默认直接返回空数据，既不发请求也不弹提示
+            if (!info.futbinEnabled && _.isString(url) && url.indexOf("futbin.org") !== -1) {
+                console.log("[FSU] futbin 已禁用，跳过请求:", url);
+                return Promise.resolve('{"data":[]}');
+            }
             return new Promise((resolve, reject) => {
                 GM_xmlhttpRequest({
                     method: method,
@@ -3936,31 +3945,71 @@
                     info.apiProxy = apiProxy;
                 }
 
+                //27.0.5 futbin 默认关闭，需要时可在 Tampermonkey 存储里把 futbinEnabled 设为 true 手动打开
+                info.futbinEnabled =
+                    GM_getValue("futbinEnabled", false) === true;
+
                 //26.04 自动切换价格获取接口的脚本
-                GM_xmlhttpRequest({
-                    method: "GET",
-                    url: `https://www.fut.gg/api/fut/player-prices/${info.base.year}/?ids=${_.random(20000, 39999)}`,
-                    anonymous: false, // 关键：利用当前页面的已存 Cookie
-                    headers: {
-                        Accept: "application/json",
-                        Referer: window.location.origin, // 动态获取当前页面的 origin
-                        "X-Requested-With": "XMLHttpRequest",
-                    },
-                    onload: function (res) {
-                        if (res.status === 200) {
-                            info.apiPlatform = 1; // 使用 futgg API
-                        } else {
-                            // info.apiPlatform = info.apiProxy === "" ? 3 : 2;
-                            info.apiPlatform = 3;
-                        }
-                        console.log("apiPlatform:", info.apiPlatform);
-                    },
-                    onerror: function (err) {
-                        // info.apiPlatform = info.apiProxy === "" ? 3 : 2;
-                        info.apiPlatform = 3;
-                        console.log("apiPlatform:", info.apiPlatform);
-                    },
-                });
+                //27.0.5 默认直接使用 futnext；只有配置了代理才切到代理模式的 fut.gg，
+                //        否则在后台异步探测一次 fut.gg（4 秒超时、结果缓存 24 小时），探测成功才升级为直连。
+                //        这样即使 fut.gg 被 Cloudflare 拦，也不会拖慢或阻塞价格获取。
+                if (_.isString(info.apiProxy) && !_.isEmpty(info.apiProxy)) {
+                    info.apiPlatform = 2;
+                    console.log("apiPlatform: 2 (代理模式)");
+                } else {
+                    let probeCache = {};
+                    try {
+                        probeCache =
+                            JSON.parse(GM_getValue("priceProbe", "{}")) || {};
+                    } catch (error) {
+                        probeCache = {};
+                    }
+                    const probeHit =
+                        probeCache.year === info.base.year &&
+                        Date.now() - (probeCache.at || 0) < 86400000;
+                    if (probeHit) {
+                        info.apiPlatform = probeCache.ok ? 1 : 3;
+                        console.log("apiPlatform:", info.apiPlatform, "(缓存)");
+                    } else {
+                        const saveProbe = (ok) => {
+                            GM_setValue(
+                                "priceProbe",
+                                JSON.stringify({
+                                    year: info.base.year,
+                                    ok: ok,
+                                    at: Date.now(),
+                                }),
+                            );
+                        };
+                        GM_xmlhttpRequest({
+                            method: "GET",
+                            url: `https://www.fut.gg/api/fut/player-prices/${info.base.year}/?ids=${_.random(20000, 39999)}`,
+                            anonymous: false, // 关键：利用当前页面的已存 Cookie
+                            timeout: 4000,
+                            headers: {
+                                Accept: "application/json",
+                                Referer: window.location.origin, // 动态获取当前页面的 origin
+                                "X-Requested-With": "XMLHttpRequest",
+                            },
+                            onload: function (res) {
+                                const ok = res.status === 200;
+                                info.apiPlatform = ok ? 1 : 3;
+                                saveProbe(ok);
+                                console.log("apiPlatform:", info.apiPlatform);
+                            },
+                            onerror: function () {
+                                info.apiPlatform = 3;
+                                saveProbe(false);
+                                console.log("apiPlatform: 3 (fut.gg 不可达)");
+                            },
+                            ontimeout: function () {
+                                info.apiPlatform = 3;
+                                saveProbe(false);
+                                console.log("apiPlatform: 3 (fut.gg 超时)");
+                            },
+                        });
+                    }
+                }
 
                 this._linkGettingStarted
                     .getRootElement()

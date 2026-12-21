@@ -8,6 +8,13 @@
 
 [发布流程](./docs/release-guide.md) · [27.1.0 发布说明草稿](./docs/releases/v27.1.0.md) · [GitHub Releases](https://github.com/st4allen/fsugg/releases)
 
+## 27.0.5 — 2026-12-21（预发布）
+
+- 价格源改为以 futnext 为主：`apiPlatform` 默认值从 `1`（fut.gg 直连）改为 `3`（futnext）。国内 IP 访问 fut.gg 会持续触发 Cloudflare 人机验证，实测真实浏览器也会一直停在验证页，直连拿不到任何数据；futnext 实测可直接返回价格（`?ids=<定义ID>&platform=pc|ps`）。
+- fut.gg 探测不再阻塞：仅在配置了 `apiproxy` 时切到代理模式（`apiPlatform = 2`）；否则后台异步探测一次，超时收紧到 4 秒，结果按赛季缓存 24 小时，探测成功才升级回直连。价格功能不再等待这次探测。
+- futbin 接口默认关闭：`futbin.org` 的 `fetchPriceInformation`、`getChallengeTopSquads`、`getSquadByID`、`searchPlayersByName`、`getFilteredPlayers`、`fetchPlayerInformationMinimal` 已整体返回 404，`externalRequest` 现在直接短路返回空数据，不再发请求、不再弹「读取数据失败」。需要在 Tampermonkey 存储里把 `futbinEnabled` 设为 `true` 可手动恢复。
+- 效果：国内网络下开箱即有价格，不再出现 403 提示刷屏，也不再为已下线的接口做无效等待。
+
 ## 27.0.4 — 2026-12-21（预发布）
 
 - 赛季号不再写死 `fc26`：改为从 EA 页面读取 `APP_YEAR_SHORT`（EA 自身用 `APP_YEAR - 2000` 拼出 `fc27`/`fc28`），转会市场查询与 fut.gg 价格探测都跟着动态走，换代后无需再改代码。取不到时兜底为 `27`。
