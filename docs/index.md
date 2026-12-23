@@ -13,6 +13,7 @@
 
 - [贡献与本地开发](./contributing-guide.md)：环境、验证、Issue、PR 和维护者审查。
 - [开发与接手](./development-guide.md)：架构、调试经验、原生契约与 AI 接手。
+- [EA Web App DOM 清单](./ea-webapp-dom-map.md)：各视图选择器、列表模式与注入锚点，2026-12-23 基线。
 
 ## 维护者
 
