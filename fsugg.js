@@ -11418,19 +11418,27 @@
             .fsu-version-badge .fsu-version-badge-ver { margin-left: 8px; }
             .fsu-version-badge .fsu-version-badge-ver::before { content: "("; }
             .fsu-version-badge .fsu-version-badge-ver::after { content: ")"; }
+            .phone .fc-header-view { display: flex; align-items: center; }
+            .phone .fc-header-view > a.eaSports { margin-left: auto; }
             .phone .fsu-version-badge {
                 white-space: normal !important;
                 line-height: 1.25 !important;
                 float: none !important;
-                display: inline-block;
-                vertical-align: middle;
+                display: flex !important;
+                flex-direction: column;
+                justify-content: center;
+                align-self: center;
+                gap: 2px;
                 margin-left: 10px !important;
                 font-size: 12px !important;
                 max-width: 38%;
             }
-            .phone .fsu-version-badge .fsu-version-badge-label,
-            .phone .fsu-version-badge .fsu-version-badge-ver { display: block; }
-            .phone .fsu-version-badge .fsu-version-badge-ver { margin-left: 0; }
+            .phone .fsu-version-badge .fsu-version-badge-label { font-weight: 500; }
+            .phone .fsu-version-badge .fsu-version-badge-ver {
+                margin-left: 0;
+                font-size: 11px;
+                opacity: .85;
+            }
             .phone .fsu-version-badge .fsu-version-badge-ver::before,
             .phone .fsu-version-badge .fsu-version-badge-ver::after { content: none; }
         `);
