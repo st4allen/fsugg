@@ -11,6 +11,7 @@
         "check": "node --check fsugg.js",
         "test": "node --test tests/*.test.cjs",
         "build": "node scripts/build.mjs",
+        "build:beta": "node scripts/build.mjs",
         "validate": "npm run check && npm run build",
         "validate:full": "npm run check && npm test && npm run build"
     }

@@ -91,6 +91,41 @@ test("versions use season.major.minor consistently for development and stable re
     assert.match(newerMajor.stderr, /newer stable release/);
 });
 
+test("beta channel changes only version and update routing, and ships from the prerelease asset", (t) => {
+    const f = fixture(t);
+    const base = "https://github.com/st4allen/fsugg/releases/download/beta";
+    const [season, major, minor] = version.split(".").map(Number);
+    const betaVersion = `${season}.${major}.${minor + 1}-beta.7`;
+    const result = f.build({ CHANNEL: "beta", BETA_VERSION: betaVersion });
+    assert.equal(result.status, 0, result.stderr);
+    const betaUser = f.read("dist-beta/fsugg.user.js");
+    const before = source.split("\n");
+    const after = betaUser.split("\n");
+    assert.equal(before.length, after.length);
+    assert.deepEqual(
+        before.map((line, index) => (line === after[index] ? null : after[index])).filter(Boolean),
+        [
+            `// @version      ${betaVersion}`,
+            `// @downloadURL  ${base}/fsugg.user.js`,
+            `// @updateURL    ${base}/fsugg.meta.js`,
+            `        const FSU_VERSION = "${betaVersion}";`,
+        ],
+    );
+    const betaMeta = f.read("dist-beta/fsugg.meta.js");
+    assert.match(betaMeta, new RegExp(`^// @version\\s+${betaVersion.replace(/\./g, "\\.")}$`, "m"));
+    assert.match(betaMeta, /^\/\/ @name\s+FSUGG$/m);
+    assert.match(betaMeta, /^\/\/ @namespace\s+https:\/\/github\.com\/st4allen\/fsugg$/m);
+    assert.ok(!fs.existsSync(path.join(f.directory, "dist")), "beta build must not write dist/");
+    for (const env of [
+        { CHANNEL: "beta" },
+        { CHANNEL: "beta", BETA_VERSION: `${season}.${major}.${minor}-beta.1` },
+        { CHANNEL: "beta", BETA_VERSION: `${season}.${major}.${minor + 1}` },
+        { CHANNEL: "nightly", BETA_VERSION: betaVersion },
+    ]) {
+        assert.notEqual(f.build(env).status, 0, JSON.stringify(env));
+    }
+});
+
 test("publishing rejects noncanonical or unsafe season.major.minor versions", (t) => {
     const f = fixture(t);
     const packageJson = JSON.parse(f.read("package.json"));

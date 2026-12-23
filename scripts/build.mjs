@@ -5,17 +5,35 @@ import { resolve } from "node:path";
 import { Script } from "node:vm";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+
+// CHANNEL=stable -> tagged stable builds, existing behaviour, dist/
+// CHANNEL=beta   -> prerelease builds from main, beta update/download URLs, dist-beta/
+const channel = (process.env.CHANNEL ?? "stable").trim().toLowerCase();
+if (channel !== "stable" && channel !== "beta") throw new Error(`Unknown CHANNEL: ${channel}`);
+const BETA_RELEASE_URL = "https://github.com/st4allen/fsugg/releases/download/beta";
+
 const source = await readFile(resolve(root, "fsugg.js"), "utf8");
 new Script(source, { filename: "fsugg.js" });
-const header = source.match(/^\/\/ ==UserScript==\r?\n[\s\S]*?^\/\/ ==\/UserScript==\r?$/m)?.[0];
+const readHeader = (text) =>
+    text.match(/^\/\/ ==UserScript==\r?\n[\s\S]*?^\/\/ ==\/UserScript==\r?$/m)?.[0];
+const parseMetadata = (text) => {
+    const result = new Map();
+    for (const match of text.matchAll(/^\/\/\s+@(\S+)\s+(.+)$/gm)) {
+        const values = result.get(match[1]) ?? [];
+        values.push(match[2].trim());
+        result.set(match[1], values);
+    }
+    return result;
+};
+const single = (map, key) => {
+    const values = map.get(key);
+    return values?.length === 1 ? values[0] : undefined;
+};
+
+const header = readHeader(source);
 if (!header || !source.startsWith(header)) throw new Error("Missing userscript metadata header");
 
-const metadata = new Map();
-for (const match of header.matchAll(/^\/\/\s+@(\S+)\s+(.+)$/gm)) {
-    const values = metadata.get(match[1]) ?? [];
-    values.push(match[2].trim());
-    metadata.set(match[1], values);
-}
+const metadata = parseMetadata(header);
 const expected = {
     name: "FSUGG",
     namespace: "https://github.com/st4allen/fsugg",
@@ -56,23 +74,71 @@ if (process.env.RELEASE_HISTORY) {
 if (/update\.greasyfork\.org/.test(source) || /data\["updateURL"\]/.test(source)) {
     throw new Error("Upstream script update routing must not be present");
 }
-const site = await readFile(resolve(root, "site/index.html"), "utf8");
-if (!site.includes("{{VERSION}}")) throw new Error("Missing site version placeholder");
-const englishSite = await readFile(resolve(root, "site/index.en.html"), "utf8");
-if (!englishSite.includes("{{VERSION}}")) throw new Error("Missing English site version placeholder");
+
+// Beta builds rewrite exactly three metadata lines plus the runtime version constant,
+// then ship from the fixed prerelease asset URL so the channel can self-update.
+let outputSource = source;
+let outputVersion = version;
+const outputDirectory = channel === "beta" ? "dist-beta" : "dist";
+if (channel === "beta") {
+    const betaVersion = (process.env.BETA_VERSION ?? "").trim();
+    const betaMatch = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-beta\.([1-9]\d*)$/.exec(betaVersion);
+    if (!betaMatch) throw new Error("CHANNEL=beta requires BETA_VERSION such as 27.0.9-beta.1");
+    const [season, major, minor] = versionParts;
+    if (Number(betaMatch[1]) !== season || Number(betaMatch[2]) !== major
+        || Number(betaMatch[3]) !== minor + 1) {
+        throw new Error(
+            `BETA_VERSION must be ${season}.${major}.${minor + 1}-beta.N, received ${betaVersion}`);
+    }
+    outputVersion = betaVersion;
+    outputSource = source
+        .replace(/^(\/\/ @version\s+)\S+$/m, `$1${betaVersion}`)
+        .replace(/^(\/\/ @updateURL\s+)\S+$/m, `$1${BETA_RELEASE_URL}/fsugg.meta.js`)
+        .replace(/^(\/\/ @downloadURL\s+)\S+$/m, `$1${BETA_RELEASE_URL}/fsugg.user.js`)
+        .replace(`const FSU_VERSION = "${version}";`, `const FSU_VERSION = "${betaVersion}";`);
+    new Script(outputSource, { filename: "fsugg.user.js" });
+    const betaHeader = readHeader(outputSource);
+    const betaMetadata = parseMetadata(betaHeader);
+    if (single(betaMetadata, "version") !== betaVersion) throw new Error("Beta @version rewrite failed");
+    if (single(betaMetadata, "updateURL") !== `${BETA_RELEASE_URL}/fsugg.meta.js`) {
+        throw new Error("Beta @updateURL rewrite failed");
+    }
+    if (single(betaMetadata, "downloadURL") !== `${BETA_RELEASE_URL}/fsugg.user.js`) {
+        throw new Error("Beta @downloadURL rewrite failed");
+    }
+    for (const key of ["name", "namespace", "match", "require", "grant", "connect"]) {
+        if (JSON.stringify(betaMetadata.get(key)) !== JSON.stringify(metadata.get(key))) {
+            throw new Error(`Beta build must not change @${key}`);
+        }
+    }
+    if (!outputSource.includes(`const FSU_VERSION = "${betaVersion}";`)) {
+        throw new Error("Beta FSU_VERSION rewrite failed");
+    }
+}
+
+const outputHeader = readHeader(outputSource);
 const license = await readFile(resolve(root, "LICENSE"), "utf8");
-const files = new Map([
-    ["fsugg.user.js", source],
-    ["fsugg.meta.js", `${header}\n`],
-    ["index.html", site.replaceAll("{{VERSION}}", version)],
-    ["index.en.html", englishSite.replaceAll("{{VERSION}}", version)],
-    ["LICENSE", license],
-    [".nojekyll", ""],
-]);
+const files = new Map();
+if (channel === "beta") {
+    files.set("fsugg.user.js", outputSource);
+    files.set("fsugg.meta.js", `${outputHeader}\n`);
+    files.set("LICENSE", license);
+} else {
+    const site = await readFile(resolve(root, "site/index.html"), "utf8");
+    if (!site.includes("{{VERSION}}")) throw new Error("Missing site version placeholder");
+    const englishSite = await readFile(resolve(root, "site/index.en.html"), "utf8");
+    if (!englishSite.includes("{{VERSION}}")) throw new Error("Missing English site version placeholder");
+    files.set("fsugg.user.js", outputSource);
+    files.set("fsugg.meta.js", `${outputHeader}\n`);
+    files.set("index.html", site.replaceAll("{{VERSION}}", version));
+    files.set("index.en.html", englishSite.replaceAll("{{VERSION}}", version));
+    files.set("LICENSE", license);
+    files.set(".nojekyll", "");
+}
 const checksums = [...files].map(([name, content]) =>
     `${createHash("sha256").update(content).digest("hex")}  ${name}`).join("\n");
 files.set("SHA256SUMS", `${checksums}\n`);
-const output = resolve(root, "dist");
+const output = resolve(root, outputDirectory);
 await mkdir(output, { recursive: true });
 for (const [name, content] of files) await writeFile(resolve(output, name), content);
-console.log(`Built FSUGG ${version}: ${output}`);
+console.log(`Built FSUGG ${outputVersion} (${channel}): ${output}`);
