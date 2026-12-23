@@ -1752,10 +1752,10 @@
                 "有新版本的FSUGG插件可更新",
                 "A new FSUGG version is available",
             ],
-            "top.badgeVersion": [
-                "FSUGG 已启用（v%1）",
-                "FSUGG 已啟用（v%1）",
-                "FSUGG enabled (v%1)",
+            "top.badgeLabel": [
+                "FSUGG 已启用",
+                "FSUGG 已啟用",
+                "FSUGG enabled",
             ],
             "notice.upgradefailed": [
                 "查询新版本失败",
@@ -11388,7 +11388,7 @@
                 (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION;
             const badge = events.createElementWithConfig("div", {
                 id: "fsugg-version-badge",
-                textContent: fy(["top.badgeVersion", version]),
+                className: "fsu-version-badge",
                 style: {
                     color: "#36b84b",
                     fontSize: "14px",
@@ -11399,9 +11399,41 @@
                     pointerEvents: "none",
                 },
             });
+            badge.appendChild(
+                events.createElementWithConfig("span", {
+                    className: "fsu-version-badge-label",
+                    textContent: fy("top.badgeLabel"),
+                }),
+            );
+            badge.appendChild(
+                events.createElementWithConfig("span", {
+                    className: "fsu-version-badge-ver",
+                    textContent: `v${version}`,
+                }),
+            );
             const brand = header.querySelector("a.fc");
             header.insertBefore(badge, brand ? brand.nextSibling : null);
         };
+        GM_addStyle(`
+            .fsu-version-badge .fsu-version-badge-ver { margin-left: 8px; }
+            .fsu-version-badge .fsu-version-badge-ver::before { content: "("; }
+            .fsu-version-badge .fsu-version-badge-ver::after { content: ")"; }
+            .phone .fsu-version-badge {
+                white-space: normal !important;
+                line-height: 1.25 !important;
+                float: none !important;
+                display: inline-block;
+                vertical-align: middle;
+                margin-left: 10px !important;
+                font-size: 12px !important;
+                max-width: 38%;
+            }
+            .phone .fsu-version-badge .fsu-version-badge-label,
+            .phone .fsu-version-badge .fsu-version-badge-ver { display: block; }
+            .phone .fsu-version-badge .fsu-version-badge-ver { margin-left: 0; }
+            .phone .fsu-version-badge .fsu-version-badge-ver::before,
+            .phone .fsu-version-badge .fsu-version-badge-ver::after { content: none; }
+        `);
 
         const fsuSV = function (t) {
             EAView.call(this);
