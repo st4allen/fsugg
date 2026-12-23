@@ -761,7 +761,8 @@
             };
         };
         //27.0.7 球员加载失败常驻提示：复用加载进度那条原生通知的样式与位置（桌面右上角 / 手机左下角），
-        //        内嵌「重新加载球员」按钮，自带 ✕ 关闭，关闭后不影响其他功能
+        //        文案沿用库存预加载未完成的错误提示，下方挂一个普通样式的「重新加载球员」按钮；
+        //        常驻不自动消失，点原生关闭区或按钮关闭，关闭后不影响其他功能
         let rosterFailNotice = null;
         let rosterFailShown = 0;
         events.closeRosterFailNotice = () => {
@@ -769,7 +770,7 @@
             rosterFailNotice.close();
             rosterFailNotice = null;
         };
-        events.createRosterFailNotice = (detail) => {
+        events.createRosterFailNotice = () => {
             if (rosterFailNotice) return rosterFailNotice;
             if (rosterFailShown >= 2) {
                 LOG.info("ui", "失败提示已达本会话上限，仅保留日志");
@@ -784,85 +785,62 @@
                 });
                 return null;
             }
+            const message = fy("notice.ldataerror");
             const view = new UTNotificationView(
-                new UINotificationDTO(
-                    fy("roster.loadfail.title"),
-                    UINotificationType.NEGATIVE,
-                ),
+                new UINotificationDTO(message, UINotificationType.NEGATIVE),
             );
             view.init();
             const root = view.getRootElement();
             root.classList.add("fsu-loading-notice", "fsu-roster-fail-notice");
             root.style.position = "relative";
-            root.style.paddingRight = "26px";
             root.style.maxWidth = isPhone() ? "86vw" : "320px";
+            root.style.pointerEvents = "auto";
             const content = root.querySelector("p");
-            if (content) content.textContent = fy("roster.loadfail.title");
-            // 保持常驻，不走原生通知的自动消失计时
+            if (content) content.textContent = message;
+
+            // 保持常驻：覆盖原生 display，不挂自动消失计时
             view.display = () => {
                 view.state = UTNotificationView.UIStates.SHOWN;
             };
 
-            //27.0.8 简化：保留失败信息，只放一个「重新加载球员」按钮；点击同时绑定 pointerup 和 click，
-            //        并显式打开 pointer-events，避免被通知层的穿透设置吃掉点击
-            root.style.pointerEvents = "auto";
-            const bindTap = (el, fn) => {
-                const handler = (ev) => {
-                    if (ev && ev.stopPropagation) ev.stopPropagation();
-                    fn();
-                };
-                el.addEventListener("pointerup", handler);
-                el.addEventListener("click", handler);
-            };
+            // 消息与按钮纵向排列在一列里
+            const body = document.createElement("div");
+            body.style.cssText =
+                "flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;";
+            if (content) {
+                root.appendChild(body);
+                body.appendChild(content);
+                content.style.flex = "1";
+                content.style.width = "auto";
+                content.style.paddingRight = "0";
+            }
 
-            const detailEl = document.createElement("div");
-            detailEl.style.cssText =
-                "font-size:12px;line-height:1.45;opacity:.8;margin-top:4px;word-break:break-word;";
-            detailEl.textContent = detail || fy("roster.loadfail.detail");
+            // 按钮沿用插件配置页的普通原生按钮样式，不用金色高亮
+            const retryBtn = events.createButton(
+                new UTStandardButtonControl(),
+                fy("roster.loadfail.retry"),
+                async () => {
+                    LOG.info("ui", "用户点击「重新加载球员」");
+                    events.closeRosterFailNotice();
+                    void events.reloadPlayers(true);
+                },
+                "call-to-action",
+            );
+            retryBtn.__root.style.pointerEvents = "auto";
+            retryBtn.__root.style.alignSelf = "flex-start";
+            (content ? body : root).appendChild(retryBtn.__root);
 
-            const retryBtn = document.createElement("button");
-            retryBtn.type = "button";
-            retryBtn.textContent = fy("roster.loadfail.retry");
-            retryBtn.style.cssText = [
-                "display:block",
-                "width:100%",
-                "box-sizing:border-box",
-                "margin-top:8px",
-                "padding:7px 10px",
-                "border-radius:16px",
-                "border:1px solid #e8c273",
-                "background:#e8c273",
-                "color:#1b1d22",
-                "font-size:13px",
-                "font-weight:700",
-                "cursor:pointer",
-                "pointer-events:auto",
-            ].join(";");
-            bindTap(retryBtn, () => {
-                LOG.info("ui", "用户点击「重新加载球员」");
-                events.closeRosterFailNotice();
-                events.reloadPlayers(true);
-            });
-
-            const closeBtn = document.createElement("button");
-            closeBtn.type = "button";
-            closeBtn.textContent = "✕";
-            closeBtn.setAttribute("aria-label", "close");
-            closeBtn.style.cssText =
-                "position:absolute;top:4px;right:4px;width:22px;height:22px;line-height:20px;text-align:center;border-radius:11px;border:none;background:rgba(0,0,0,.25);color:#d8dbe2;opacity:.8;cursor:pointer;font-size:12px;pointer-events:auto;";
-            bindTap(closeBtn, () => {
-                LOG.info("ui", "用户关闭了失败提示");
-                events.closeRosterFailNotice();
-            });
-
-            root.appendChild(detailEl);
-            root.appendChild(retryBtn);
-            root.appendChild(closeBtn);
             layer.addSubview(view, layer.getRootElement());
             layer.layoutSubviews();
 
             let closed = false;
             rosterFailShown++;
+            // 原生点按关闭时同步清空引用，避免残留实例挡住后续提示
+            const origRemove = view.remove.bind(view);
+            view.remove = () => {
+                origRemove();
+                rosterFailNotice = null;
+            };
             rosterFailNotice = {
                 close() {
                     if (closed) return;
@@ -10093,14 +10071,10 @@
                     platform: info.base.platform,
                     apiPlatform: info.apiPlatform,
                 });
-                events.notice("notice.ldataerror", 2);
-                //27.0.7 等原生提示消失后再弹常驻提示，避免两个提示叠在一起
-                const failedStep = step;
+                //27.0.9 常驻失败提示自带错误文案与重载按钮，不再单独弹一次性通知
                 setTimeout(() => {
                     if (info.base.state) return;
-                    events.createRosterFailNotice(
-                        `${fy("roster.loadfail.detail")} · ${failedStep}`,
-                    );
+                    events.createRosterFailNotice();
                 }, 1800);
             }).finally(() => {
                 preload.progress?.close();
@@ -10927,6 +10901,9 @@
         GM_addStyle(`
             #NotificationLayer .Notification.fsu-loading-notice { box-sizing: border-box; max-width: min(24rem, calc(100vw - 2rem)); }
             #NotificationLayer .Notification.fsu-loading-notice p { white-space: pre-line; overflow-wrap: anywhere; }
+            #NotificationLayer .Notification.fsu-roster-fail-notice { align-items: center; }
+            #NotificationLayer .Notification.fsu-roster-fail-notice p { margin-top: 0; }
+            #NotificationLayer .Notification.fsu-roster-fail-notice .btn-standard { max-width: 12rem; }
         `);
         GM_addStyle(`
             button.currency.call-to-action.fsu-challengefastbtn.fsu-quick-sbc-button {
