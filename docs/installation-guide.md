@@ -31,6 +31,10 @@ Tampermonkey 按自身设置检查元数据，发现更高版本后获取完整�
 
 只有正式标签发布会部署到 Pages，合并 PR 不会立即更新用户脚本。不再使用原作者的 Greasy Fork 更新源，也不接受第三方业务配置中的脚本更新地址。
 
+### Beta 内测版
+
+内测安装链：<https://st4allen.github.io/fsugg/beta/fsugg.user.js>（Pages 托管，可直接触发 Tampermonkey 安装）。beta 与正式版同身份，装好后按 beta 更新链自动迭代；release 附件下载链接只作更新兜底，不要当作安装入口发给别人，它点开只会下载文件。
+
 ## 常见问题
 
 ### 链接只显示代码或下载文件

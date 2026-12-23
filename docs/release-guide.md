@@ -190,6 +190,16 @@ rmdir "$release_check_dir"
 
 下一次例如27.1.1，重复步骤2–8，安装链接保持不变。Tampermonkey 按自身更新设置检查版本，Pages 也可能缓存文件，不承诺立刻更新全部用户。
 
+## Beta 内测通道
+
+推送到 `main` 时 CI 的 **Beta build** 任务自动构建并覆盖固定 prerelease `beta`，不打扰正式用户；正式标签发布流程不受影响。
+
+- **版本号**：在当前正式版本次版本号上加 1，后缀 `-beta.<Actions 运行号>`，例如正式版 `27.0.8` 对应 `27.0.9-beta.14`。`@name`／`@namespace` 与正式版相同，不会出现双实例。
+- **安装链接**（Pages 托管，响应为 `application/javascript`，Tampermonkey 可识别并弹安装窗）：<https://st4allen.github.io/fsugg/beta/fsugg.user.js>
+- **更新链路**：脚本 `@updateURL`／`@downloadURL` 指向 release 附件 `https://github.com/st4allen/fsugg/releases/download/beta/...`。TM 更新走扩展内部请求拉取，附件返回 `application/octet-stream` + `attachment` 不影响更新；但这个附件链接只作更新与兜底，点开只会下载，不能当安装链接。
+- **通道隔离**：Pages 站点根目录保持线上正式版镜像，beta 产物只发布到 `beta/` 子目录；正式版用户的 `@updateURL` 仍指向 Pages 正式版 meta，收不到 beta。已装 beta 的用户后续自动收新版 beta；切换频道需重装一次（同身份，`GM_*` 存储保留）。
+- **工作流**：`ci.yml` 的 `beta` 任务构建 `dist-beta/` 并上传 prerelease，再把 beta 副本镜像到 Pages `beta/`；`deploy-beta-pages` 任务负责部署。产物由 `scripts/build.mjs` 的 `CHANNEL=beta` 分支生成，只改版本号、三条更新路由和运行时常量。
+
 ## 失败恢复与回滚
 
 | 情况 | 处理 |
