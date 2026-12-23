@@ -1899,6 +1899,7 @@
                 "Please change the criteria or flip the page to view",
             ],
             "set.title": ["FSUGG设置", "FSUGG設定", "FSUGG Settings"],
+            "set.version": ["当前版本：v%1", "目前版本：v%1", "Current version: v%1"],
             "set.card.title": [
                 "球员卡信息",
                 "球員卡資訊",
@@ -11360,6 +11361,16 @@
         };
 
         //配置页面创建
+        events.createVersionLine = () => {
+            const version =
+                (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION;
+            const line = document.createElement("div");
+            line.className = "fsu-version sort-filter-container";
+            line.textContent = fy(["set.version", version]);
+            line.style.cssText =
+                "font-size:.85rem;line-height:1.4;color:#d0d0d0;opacity:.85;";
+            return line;
+        };
 
         const fsuSV = function (t) {
             EAView.call(this);
@@ -11378,6 +11389,8 @@
                 this.__content.classList.add("ut-content");
                 let i = document.createElement("div");
                 i.classList.add("ut-pinned-list");
+
+                i.appendChild(events.createVersionLine());
 
                 let ics = document.createElement("div");
                 ics.classList.add("sort-filter-container");
