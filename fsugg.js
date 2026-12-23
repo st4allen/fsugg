@@ -1752,6 +1752,11 @@
                 "有新版本的FSUGG插件可更新",
                 "A new FSUGG version is available",
             ],
+            "top.badgeVersion": [
+                "FSUGG 已启用（v%1）",
+                "FSUGG 已啟用（v%1）",
+                "FSUGG enabled (v%1)",
+            ],
             "notice.upgradefailed": [
                 "查询新版本失败",
                 "查詢新版本失敗",
@@ -4373,6 +4378,7 @@
         //24.15 界面添加显示
         UTGameFlowNavigationController.prototype.didPush = function (e) {
             call.view.push.call(this, e);
+            events.ensureHeaderBadge();
             //24.15 SBC阵容界面隐藏头部SBC快捷入口
             if (
                 info.douagain.hasOwnProperty("SBCListHtml") &&
@@ -11370,6 +11376,31 @@
             line.style.cssText =
                 "font-size:.85rem;line-height:1.4;color:#d0d0d0;opacity:.85;";
             return line;
+        };
+
+        //顶部 FC27 品牌条旁的版本徽标：外层壳层持久存在，切换视图不重建
+        events.ensureHeaderBadge = () => {
+            const header = document.querySelector(".fc-header-view");
+            if (!header) return;
+            const old = document.getElementById("fsugg-version-badge");
+            if (old) old.remove();
+            const version =
+                (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION;
+            const badge = events.createElementWithConfig("div", {
+                id: "fsugg-version-badge",
+                textContent: fy(["top.badgeVersion", version]),
+                style: {
+                    color: "#36b84b",
+                    fontSize: "14px",
+                    lineHeight: "48px",
+                    float: "left",
+                    marginLeft: "16px",
+                    whiteSpace: "nowrap",
+                    pointerEvents: "none",
+                },
+            });
+            const brand = header.querySelector("a.fc");
+            header.insertBefore(badge, brand ? brand.nextSibling : null);
         };
 
         const fsuSV = function (t) {
@@ -22531,6 +22562,11 @@
         unsafeWindow.events = events;
         unsafeWindow.fy = fy;
         unsafeWindow.GM_addStyle = GM_addStyle;
+
+        //顶部徽标所属壳层晚于脚本启动渲染，延迟补齐；导航切换时由 didPush 再断言
+        [500, 1500, 3000].forEach((delay) =>
+            setTimeout(() => events.ensureHeaderBadge(), delay),
+        );
     }
 
     function futgg() {
