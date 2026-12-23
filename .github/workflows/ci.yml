@@ -24,3 +24,48 @@ jobs:
           name: fsugg-preview
           path: dist/
           include-hidden-files: true
+
+  # Beta channel: every push to main publishes a prerelease build to the fixed
+  # "beta" release assets. Stable users never see it because their installed
+  # copy still points @updateURL at the Pages meta file.
+  beta:
+    name: Beta build
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: fsugg-beta
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compute beta version
+        id: version
+        run: |
+          base=$(node -p "require('./package.json').version")
+          IFS=. read -r season major minor <<< "$base"
+          echo "beta=${season}.${major}.$((minor + 1))-beta.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+      - name: Build beta artifact
+        env:
+          CHANNEL: beta
+          BETA_VERSION: ${{ steps.version.outputs.beta }}
+        run: node scripts/build.mjs
+      - name: Publish beta prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BETA_VERSION: ${{ steps.version.outputs.beta }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          notes="自动构建的 beta 通道，只供内测，不影响正式用户。版本 ${BETA_VERSION}，来自 ${SOURCE_SHA:0:7}。"
+          assets="dist-beta/fsugg.user.js dist-beta/fsugg.meta.js dist-beta/LICENSE dist-beta/SHA256SUMS"
+          if gh release view beta >/dev/null 2>&1; then
+            gh release upload beta $assets --clobber
+            gh release edit beta --prerelease --title "FSUGG beta" --notes "$notes"
+          else
+            gh release create beta --prerelease --target main --title "FSUGG beta" \
+              --notes "$notes" $assets
+          fi
