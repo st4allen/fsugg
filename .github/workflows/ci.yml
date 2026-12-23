@@ -38,6 +38,7 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: write
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,7 +52,7 @@ jobs:
           echo "beta=${season}.${major}.$((minor + 1))-beta.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
       - name: Build beta artifact
         env:
-          CHANNEL: beta
+          CHANNEL: "beta"
           BETA_VERSION: ${{ steps.version.outputs.beta }}
         run: node scripts/build.mjs
       - name: Publish beta prerelease
@@ -69,3 +70,34 @@ jobs:
             gh release create beta --prerelease --target main --title "FSUGG beta" \
               --notes "$notes" $assets
           fi
+      # Pages serves one atomic artifact. Mirror the currently live stable root
+      # so this deploy never pushes main-only WIP to stable users; the beta
+      # install copy lives under beta/ and is served with a JS MIME that TM
+      # recognizes. The script's @updateURL/@downloadURL still point at the
+      # release asset (TM updates over an internal fetch, not navigation).
+      - name: Assemble Pages mirror (stable root untouched, beta/ install copy)
+        run: |
+          set -euo pipefail
+          mkdir -p pages-site/beta
+          base="https://st4allen.github.io/fsugg"
+          for f in fsugg.user.js fsugg.meta.js index.html index.en.html LICENSE SHA256SUMS; do
+            curl -fsSL "$base/$f" -o "pages-site/$f"
+          done
+          touch pages-site/.nojekyll
+          cp dist-beta/fsugg.user.js dist-beta/fsugg.meta.js pages-site/beta/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-site
+
+  deploy-beta-pages:
+    name: Deploy beta Pages mirror
+    needs: beta
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
