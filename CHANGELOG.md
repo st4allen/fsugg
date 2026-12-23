@@ -8,6 +8,14 @@
 
 [发布流程](./docs/release-guide.md) · [27.1.0 发布说明草稿](./docs/releases/v27.1.0.md) · [GitHub Releases](https://github.com/st4allen/fsugg/releases)
 
+## 27.0.6 — 2026-12-23（预发布）
+
+- 新增结构化日志内核 `events.log`：按 `debug / info / warn / error` 分级，带模块标签（`boot` `roster` `price` `sbc` `market` `net` `ui` `settings` `log`）和上下文对象，环形缓冲 500 条，仅存内存、刷新即清空。
+- 网络请求统一留痕：`externalRequest` 里记录 host+path（丢掉 query，避免 sid 落进日志）、状态码、耗时、响应字节数；超时和失败单独记为警告/错误。
+- 球员加载全流程埋点：记录开始、阶段（`progress/stats/club/storage/done`）、俱乐部人数、缓存人数是否触发重扫、失败时的错误码与耗时。加载失败时的日志已能直接看出卡在哪一步、服务端给了什么。
+- 设置页底部新增「查看日志」入口，点进去是日志查看页：可按 全部/错误/警告/网络 筛选，支持「一键复制」与「清空」。
+- 一键复制会生成带环境信息（版本、赛季、平台、价格源、登录态、浏览器）和最近错误/警告的 Markdown，直接粘到 Issues 即可用于报 bug；导出前会做一次脱敏（长 hex、Bearer、sid/token/session 值统一替换为 `***`）。
+
 ## 27.0.5 — 2026-12-21（预发布）
 
 - 价格源改为以 futnext 为主：`apiPlatform` 默认值从 `1`（fut.gg 直连）改为 `3`（futnext）。国内 IP 访问 fut.gg 会持续触发 Cloudflare 人机验证，实测真实浏览器也会一直停在验证页，直连拿不到任何数据；futnext 实测可直接返回价格（`?ids=<定义ID>&platform=pc|ps`）。

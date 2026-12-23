@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.5
+// @version      27.0.6
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -615,6 +615,120 @@
             events.notice(text, type);
             return true;
         };
+
+        //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
+        const FSU_VERSION = "27.0.6";
+        const LOG_MAX = 500;
+        const LOG_START = Date.now();
+        const logBuffer = [];
+        let logSeq = 0;
+        const logSanitize = (text) =>
+            String(text)
+                .replace(/\b[0-9a-f]{24,}\b/gi, "***")
+                .replace(/(bearer\s+)[A-Za-z0-9._\-]+/gi, "$1***")
+                .replace(/((?:sid|token|session)[=:]\s*)[^\s,&"]+/gi, "$1***");
+        const LOG = {
+            entries: logBuffer,
+            max: LOG_MAX,
+            push(lv, mod, msg, ctx) {
+                const now = Date.now();
+                const entry = {
+                    i: ++logSeq,
+                    t: now,
+                    rel: now - LOG_START,
+                    lv: lv,
+                    mod: mod,
+                    msg: logSanitize(msg),
+                    ctx: ctx || null,
+                };
+                logBuffer.push(entry);
+                while (logBuffer.length > LOG_MAX) logBuffer.shift();
+                const args = ctx ? [`[FSUGG][${mod}] ${msg}`, ctx] : [`[FSUGG][${mod}] ${msg}`];
+                if (lv === "error") console.error(...args);
+                else if (lv === "warn") console.warn(...args);
+                else console.log(...args);
+                return entry;
+            },
+            debug(mod, msg, ctx) {
+                return LOG.push("debug", mod, msg, ctx);
+            },
+            info(mod, msg, ctx) {
+                return LOG.push("info", mod, msg, ctx);
+            },
+            warn(mod, msg, ctx) {
+                return LOG.push("warn", mod, msg, ctx);
+            },
+            error(mod, msg, ctx) {
+                return LOG.push("error", mod, msg, ctx);
+            },
+            clear() {
+                logBuffer.length = 0;
+            },
+            path(url) {
+                //网络日志只保留 host + path，丢弃 query，避免把 sid、ids 之类的值写进日志
+                try {
+                    const u = new URL(String(url));
+                    return u.host + u.pathname;
+                } catch (error) {
+                    return String(url).split("?")[0];
+                }
+            },
+            env() {
+                const sid = services.Authentication?.utasSession?.id;
+                return {
+                    version: (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION,
+                    year: info?.base?.year,
+                    platform: info?.base?.platform,
+                    apiPlatform: info?.apiPlatform,
+                    futbin: info?.futbinEnabled ? "启用" : "禁用",
+                    proxy: info?.apiProxy ? "已配置" : "未配置",
+                    session: sid ? "有效" : "缺失",
+                    ua: navigator.userAgent,
+                };
+            },
+            format(e) {
+                const d = new Date(e.t);
+                const p2 = (n) => String(n).padStart(2, "0");
+                const time = `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+                const ctx = e.ctx ? " " + JSON.stringify(e.ctx) : "";
+                return `[${time}] ${e.lv.toUpperCase().padEnd(5)} ${String(e.mod).padEnd(6)} ${e.msg}${ctx}`;
+            },
+            export() {
+                const env = LOG.env();
+                const errs = logBuffer.filter((e) => e.lv === "error");
+                const warns = logBuffer.filter((e) => e.lv === "warn");
+                const d = new Date();
+                const p2 = (n) => String(n).padStart(2, "0");
+                const out = [];
+                out.push(`### FSUGG ${env.version} 反馈`);
+                out.push("");
+                out.push(
+                    `- 时间: ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`,
+                );
+                out.push(
+                    `- 赛季: ${env.year} | 平台: ${env.platform} | 价格源: ${env.apiPlatform} | 代理: ${env.proxy}`,
+                );
+                out.push(`- futbin: ${env.futbin} | 登录态: ${env.session}`);
+                out.push(`- 浏览器: ${env.ua}`);
+                out.push("");
+                out.push(`#### 最近错误 (${errs.length})`);
+                if (errs.length) errs.slice(-20).forEach((e) => out.push(LOG.format(e)));
+                else out.push("（无）");
+                out.push("");
+                out.push(`#### 最近警告 (${warns.length})`);
+                if (warns.length) warns.slice(-20).forEach((e) => out.push(LOG.format(e)));
+                else out.push("（无）");
+                out.push("");
+                out.push(`#### 完整日志 (${logBuffer.length}/${LOG.max})`);
+                logBuffer.slice(-200).forEach((e) => out.push(LOG.format(e)));
+                out.push("");
+                out.push("#### 复现步骤");
+                out.push("1. （请补充你是怎么操作的）");
+                return logSanitize(out.join("\n"));
+            },
+        };
+        events.log = LOG;
+        LOG.info("boot", "日志系统已启动", { version: FSU_VERSION, max: LOG_MAX });
         events.createLoadingProgress = () => {
             const layer = getAppMain()._UINotificationLayer.getView();
             const title = fy("loading.inventory.title");
@@ -2073,6 +2187,19 @@
                 "Inventory preload did not finish. Cache-based features may be incomplete. Reload the page to retry.",
             ],
             "loading.inventory.title": ["FSUGG 正在加载球员信息", "FSUGG 正在載入球員資訊", "FSUGG is loading player data"],
+            "log.settings.title": ["日志", "日誌", "Logs"],
+            "log.settings.entry": ["查看日志", "檢視日誌", "View logs"],
+            "log.title": ["FSUGG 日志", "FSUGG 日誌", "FSUGG logs"],
+            "log.filter.all": ["全部", "全部", "All"],
+            "log.filter.error": ["错误", "錯誤", "Error"],
+            "log.filter.warn": ["警告", "警告", "Warn"],
+            "log.filter.net": ["网络", "網路", "Network"],
+            "log.copy": ["一键复制", "一鍵複製", "Copy all"],
+            "log.clear": ["清空", "清空", "Clear"],
+            "log.empty": ["暂无日志", "暫無日誌", "No logs yet"],
+            "log.copied": ["已复制，可直接粘贴到 Issues 里", "已複製，可直接貼到 Issues", "Copied, paste it into the issue"],
+            "log.copyfail": ["复制失败，请长按选择文本", "複製失敗，請長按選取文字", "Copy failed, select the text manually"],
+            "log.foot": ["最多保留 500 条 · 敏感信息已脱敏 · 仅存内存", "最多保留 500 條 · 敏感資訊已脫敏 · 僅存記憶體", "Last 500 entries · secrets redacted · in-memory only"],
             "loading.inventory.stats": ["正在获取俱乐部球员数量…", "正在取得俱樂部球員數量…", "Reading club player count…"],
             "loading.inventory.club": ["俱乐部球员：%1 / %2", "俱樂部球員：%1 / %2", "Club players: %1 / %2"],
             "loading.inventory.storage": ["正在读取 SBC 仓库…", "正在讀取 SBC 倉庫…", "Reading SBC storage…"],
@@ -3259,6 +3386,7 @@
                         timeout,
                     );
                     const originalJson = JSON.parse(response);
+                    let matched = 0;
                     _.map(originalJson, (i) => {
                         if (i?.prices?.length) {
                             let p = i.prices[0];
@@ -3266,8 +3394,21 @@
                                 n: p,
                                 y: 0,
                             };
+                            matched++;
                         }
                     });
+                    LOG.debug("price", "futnext 查价", {
+                        requested: data.length,
+                        matched: matched,
+                        platform: info.base.platform,
+                    });
+                    if (data.length && !matched) {
+                        LOG.warn("price", "futnext 未返回任何价格", {
+                            requested: data.length,
+                            platform: info.base.platform,
+                            sample: data.slice(0, 5),
+                        });
+                    }
                 }
 
                 return priceJson;
@@ -3283,26 +3424,54 @@
         events.externalRequest = (method, url, body, cType, timeout) => {
             //27.0.5 futbin.org 接口已下线，默认直接返回空数据，既不发请求也不弹提示
             if (!info.futbinEnabled && _.isString(url) && url.indexOf("futbin.org") !== -1) {
-                console.log("[FSU] futbin 已禁用，跳过请求:", url);
+                LOG.debug("net", "跳过已下线的 futbin 接口", { path: LOG.path(url) });
                 return Promise.resolve('{"data":[]}');
             }
+            const startedAt = Date.now();
+            const logPath = LOG.path(url);
             return new Promise((resolve, reject) => {
                 GM_xmlhttpRequest({
                     method: method,
                     url: url,
                     data: body ? body : null,
-                    ...(timeout ? { timeout, ontimeout: () => reject(new Error("request timeout")) } : {}),
+                    ...(timeout
+                        ? {
+                              timeout,
+                              ontimeout: () => {
+                                  LOG.warn("net", `${method} ${logPath} 超时`, {
+                                      ms: Date.now() - startedAt,
+                                      timeout,
+                                  });
+                                  reject(new Error("request timeout"));
+                              },
+                          }
+                        : {}),
                     headers: {
                         "User-Agent": navigator.userAgent,
                         "Content-Type": cType ? cType : "application/json",
                     },
                     onload: (res) => {
+                        const ms = Date.now() - startedAt;
+                        const bytes = (res.responseText || "").length;
                         if (res.status !== 200 && res.status !== 201) {
+                            LOG.warn("net", `${method} ${logPath} → ${res.status}`, {
+                                ms,
+                                bytes,
+                            });
                             reject(res.status);
+                            return;
                         }
+                        LOG.debug("net", `${method} ${logPath} → ${res.status}`, {
+                            ms,
+                            bytes,
+                        });
                         resolve(res.responseText);
                     },
                     onerror: (error) => {
+                        LOG.error("net", `${method} ${logPath} 请求失败`, {
+                            ms: Date.now() - startedAt,
+                            error: String((error && (error.status || error.error)) || "unknown"),
+                        });
                         console.error("Request failed:", error);
                         if (error.status) {
                             reject(error.status);
@@ -9517,7 +9686,10 @@
         let playerPreload;
         events.reloadPlayers = (force = false) => {
             const session = services.Authentication.utasSession?.id;
-            if (!session) return;
+            if (!session) {
+                LOG.warn("roster", "跳过加载：登录态缺失");
+                return;
+            }
             if (playerPreload?.session === session) return playerPreload.promise;
             playerPreload?.controller.abort();
             playerPreload?.progress?.close();
@@ -9529,34 +9701,59 @@
             const preload = { session, controller };
             playerPreload = preload;
             info.base.state = false;
+            //27.0.6 记录加载阶段与关键数量，失败时直接看出是卡在哪一步
+            const startedAt = Date.now();
+            let step = "progress";
+            let playerCount = 0;
+            let cachedCount = 0;
+            let needsScan = false;
+            LOG.info("roster", "开始加载球员", {
+                force: force,
+                year: info.base.year,
+                platform: info.base.platform,
+                apiPlatform: info.apiPlatform,
+            });
             preload.promise = Promise.resolve().then(async () => {
                 signal.throwIfAborted();
                 if (!currentSession()) return;
                 try {
                     preload.progress = events.createLoadingProgress();
                 } catch (error) {
-                    console.warn("[FSUGG] Loading progress unavailable", error);
+                    LOG.warn("roster", "加载进度提示不可用", {
+                        error: String(error?.message || error),
+                    });
                     events.notice("loading.inventory.unavailable", 2);
                 }
                 const { items } = services.Club.clubDao.clubRepo;
                 if (force) items.reset();
 
+                step = "stats";
                 const stats = await readSbcInventoryResponse(services.Club.getStats(), signal);
-                const playerCount = stats?.stats?.find((entry) => entry.type === "players")?.count;
-                if (!Number.isInteger(playerCount) || playerCount < 0) {
+                const statCount = stats?.stats?.find((entry) => entry.type === "players")?.count;
+                playerCount = statCount;
+                if (!Number.isInteger(statCount) || statCount < 0) {
+                    LOG.error("roster", "俱乐部球员数量非法", {
+                        step: step,
+                        got: statCount,
+                        statKeys: stats?.stats?.map((entry) => entry.type) || null,
+                    });
                     throw new Error("invalid club player count");
                 }
-                const cachedCount = items.values().filter(
+                cachedCount = items.values().filter(
                     (item) => item.pile === ItemPile.CLUB && item.isPlayer(),
                 ).length;
-                const needsScan = force || playerCount !== cachedCount;
+                needsScan = force || playerCount !== cachedCount;
                 if (!currentSession()) return;
                 preload.progress?.update(["loading.inventory.club", needsScan ? 0 : cachedCount, playerCount]);
-                if (needsScan) await events.readSbcClub(signal, true, (count) => {
-                    if (currentSession()) preload.progress?.update(["loading.inventory.club", count, playerCount]);
-                });
+                if (needsScan) {
+                    step = "club";
+                    await events.readSbcClub(signal, true, (count) => {
+                        if (currentSession()) preload.progress?.update(["loading.inventory.club", count, playerCount]);
+                    });
+                }
                 if (!currentSession()) return;
                 if (services.Configuration.checkFeatureEnabled(UTServerSettingsRepository.KEY.STORAGE_PILE_ENABLED)) {
+                    step = "storage";
                     preload.progress?.update("loading.inventory.storage");
                     await readSbcInventoryResponse(
                         services.Item.searchStorageItems(new UTSearchCriteriaDTO()),
@@ -9564,12 +9761,35 @@
                     );
                 }
                 if (!currentSession()) return;
+                step = "done";
                 info.base.state = true;
                 events.refreshQuickSbcTiles();
+                LOG.info("roster", "球员加载完成", {
+                    players: playerCount,
+                    cached: cachedCount,
+                    scanned: needsScan,
+                    ms: Date.now() - startedAt,
+                });
                 if (needsScan) events.notice("notice.ldatasuccess", 0);
             }).catch((error) => {
-                if (!currentSession()) return;
-                console.warn("[FSU] Inventory preload failed", error);
+                if (!currentSession()) {
+                    LOG.warn("roster", "加载被中断（会话变化或已取消）", {
+                        step: step,
+                        ms: Date.now() - startedAt,
+                    });
+                    return;
+                }
+                LOG.error("roster", "球员加载失败", {
+                    code: error?.name || "ERROR",
+                    message: String(error?.message || error),
+                    step: step,
+                    expect: playerCount,
+                    cached: cachedCount,
+                    ms: Date.now() - startedAt,
+                    year: info.base.year,
+                    platform: info.base.platform,
+                    apiPlatform: info.apiPlatform,
+                });
                 events.notice("notice.ldataerror", 2);
             }).finally(() => {
                 preload.progress?.close();
@@ -11147,6 +11367,27 @@
                 );
                 b.appendChild(this._fsuqueries.__root);
 
+                //27.0.6 设置页底部：查看日志入口
+                this._fsuLogBox = events.createElementWithConfig("div", {
+                    classList: ["fsu-setbox"],
+                });
+                const logTitle = document.createElement("h4");
+                logTitle.textContent = fy("log.settings.title");
+                this._fsuLogBox.appendChild(logTitle);
+                this._fsuLogBox.appendChild(
+                    events.createButton(
+                        new UTStandardButtonControl(),
+                        fy("log.settings.entry"),
+                        () => {
+                            const nav = cntlr.current().getNavigationController();
+                            if (nav) nav.pushViewController(new fsuLogC());
+                        },
+                        "call-to-action",
+                        { marginTop: "8px" },
+                    ).getRootElement(),
+                );
+                b.appendChild(this._fsuLogBox);
+
                 this.__content.appendChild(b);
                 e.appendChild(this.__content);
                 w.appendChild(e);
@@ -11177,6 +11418,212 @@
         };
         fsuSC.prototype.getNavigationTitle = function () {
             return fy("set.title");
+        };
+
+        //27.0.6 日志查看页：筛选 + 一键复制 + 清空，纯内存读取，不写存储
+        const fsuLogSV = function () {
+            EAView.call(this);
+        };
+        JSUtils.inherits(fsuLogSV, EAView);
+        fsuLogSV.prototype._generate = function _generate() {
+            if (this._generated) return;
+            const wrap = document.createElement("div");
+            wrap.classList.add("ut-club-search-filters-view");
+            const outer = document.createElement("div");
+            outer.classList.add("ut-pinned-list-container", "ut-content-container");
+            const content = document.createElement("div");
+            content.classList.add("ut-content");
+            content.style.padding = "0 8px";
+
+            const bar = document.createElement("div");
+            bar.style.cssText =
+                "display:flex;align-items:center;gap:8px;padding:10px 0 6px;flex-wrap:wrap;";
+            const title = document.createElement("div");
+            title.textContent = fy("log.title");
+            title.style.cssText =
+                "font-weight:700;font-size:15px;letter-spacing:.4px;color:#e8c273;flex:1;min-width:120px;";
+            bar.appendChild(title);
+
+            const mkBtn = (label, primary, onClick) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = label;
+                btn.style.cssText = [
+                    "cursor:pointer",
+                    "border-radius:14px",
+                    "padding:5px 12px",
+                    "font-size:12px",
+                    "font-weight:600",
+                    "transition:.15s",
+                    primary
+                        ? "background:#e8c273;color:#1b1d22;border:1px solid #e8c273"
+                        : "background:transparent;color:#d8dbe2;border:1px solid rgba(216,219,226,.45)",
+                ].join(";");
+                btn.addEventListener("click", onClick);
+                return btn;
+            };
+
+            bar.appendChild(mkBtn(fy("log.copy"), true, () => this.copyAll()));
+            bar.appendChild(
+                mkBtn(fy("log.clear"), false, () => {
+                    LOG.clear();
+                    LOG.info("log", "日志已清空");
+                    this.render();
+                }),
+            );
+
+            const filterBar = document.createElement("div");
+            filterBar.style.cssText = "display:flex;gap:6px;padding:2px 0 8px;flex-wrap:wrap;";
+            this._filter = "all";
+            this._filterBtns = {};
+            [
+                ["all", fy("log.filter.all")],
+                ["error", fy("log.filter.error")],
+                ["warn", fy("log.filter.warn")],
+                ["net", fy("log.filter.net")],
+            ].forEach(([key, label]) => {
+                const chip = document.createElement("button");
+                chip.type = "button";
+                chip.textContent = label;
+                chip.style.cssText =
+                    "cursor:pointer;border-radius:12px;padding:3px 10px;font-size:12px;border:1px solid rgba(232,194,115,.4);background:transparent;color:#d8dbe2;";
+                chip.addEventListener("click", () => {
+                    this._filter = key;
+                    this.syncFilterStyle();
+                    this.render();
+                });
+                this._filterBtns[key] = chip;
+                filterBar.appendChild(chip);
+            });
+
+            const list = document.createElement("div");
+            list.style.cssText =
+                "overflow-y:auto;max-height:58vh;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55;border-top:1px solid rgba(232,194,115,.25);padding-top:6px;";
+            this._list = list;
+
+            const foot = document.createElement("div");
+            foot.textContent = fy("log.foot");
+            foot.style.cssText = "padding:8px 0;opacity:.55;font-size:11px;";
+
+            content.appendChild(bar);
+            content.appendChild(filterBar);
+            content.appendChild(list);
+            content.appendChild(foot);
+            outer.appendChild(content);
+            wrap.appendChild(outer);
+            this.__root = wrap;
+            this._generated = true;
+            this.syncFilterStyle();
+            this.render();
+        };
+        fsuLogSV.prototype.syncFilterStyle = function () {
+            if (!this._filterBtns) return;
+            Object.keys(this._filterBtns).forEach((key) => {
+                const active = key === this._filter;
+                const chip = this._filterBtns[key];
+                chip.style.background = active ? "#e8c273" : "transparent";
+                chip.style.color = active ? "#1b1d22" : "#d8dbe2";
+                chip.style.fontWeight = active ? "700" : "400";
+            });
+        };
+        fsuLogSV.prototype.render = function () {
+            if (!this._list) return;
+            const filter = this._filter || "all";
+            const rows = LOG.entries.filter((entry) => {
+                if (filter === "all") return true;
+                if (filter === "net") return entry.mod === "net";
+                return entry.lv === filter;
+            });
+            const colors = {
+                debug: "#7f8b99",
+                info: "#9fb3c8",
+                warn: "#e0a33e",
+                error: "#e0605c",
+            };
+            const frag = document.createDocumentFragment();
+            if (!rows.length) {
+                const empty = document.createElement("div");
+                empty.textContent = fy("log.empty");
+                empty.style.cssText = "padding:26px 0;text-align:center;opacity:.6;";
+                frag.appendChild(empty);
+            }
+            const p2 = (n) => String(n).padStart(2, "0");
+            rows
+                .slice()
+                .reverse()
+                .forEach((entry) => {
+                    const color = colors[entry.lv] || "#8d949e";
+                    const row = document.createElement("div");
+                    row.style.cssText = `padding:3px 6px;margin-bottom:2px;border-left:3px solid ${color};background:rgba(255,255,255,.02);white-space:pre-wrap;word-break:break-all;`;
+                    const d = new Date(entry.t);
+                    const head = document.createElement("span");
+                    head.style.color = color;
+                    head.textContent = `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())} ${entry.lv.toUpperCase().padEnd(5)} ${String(entry.mod).padEnd(6)} `;
+                    row.appendChild(head);
+                    row.appendChild(
+                        document.createTextNode(
+                            entry.msg + (entry.ctx ? " " + JSON.stringify(entry.ctx) : ""),
+                        ),
+                    );
+                    frag.appendChild(row);
+                });
+            this._list.replaceChildren(frag);
+        };
+        fsuLogSV.prototype.copyAll = function () {
+            const text = LOG.export();
+            const done = () => events.notice(fy("log.copied"), 0);
+            const fail = () => {
+                try {
+                    const range = document.createRange();
+                    range.selectNodeContents(this._list);
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                } catch (error) {
+                    LOG.warn("log", "复制失败且无法选中文本", {
+                        error: String(error?.message || error),
+                    });
+                }
+                events.notice(fy("log.copyfail"), 2);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard
+                    .writeText(text)
+                    .then(done)
+                    .catch(() => this.copyFallback(text, done, fail));
+            } else {
+                this.copyFallback(text, done, fail);
+            }
+        };
+        fsuLogSV.prototype.copyFallback = function (text, done, fail) {
+            try {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                const ok = document.execCommand("copy");
+                document.body.removeChild(ta);
+                if (ok) done();
+                else fail();
+            } catch (error) {
+                fail();
+            }
+        };
+        const fsuLogC = function () {
+            EAViewController.call(this);
+        };
+        JSUtils.inherits(fsuLogC, EAViewController);
+        fsuLogC.prototype._getViewInstanceFromData = function () {
+            return new fsuLogSV();
+        };
+        fsuLogC.prototype.getNavigationTitle = function () {
+            return fy("log.title");
+        };
+        fsuLogC.prototype.viewDidAppear = function () {
+            this.getNavigationController().setNavigationVisibility(true, true);
+            this.getView().render();
         };
 
         set.init = function () {
