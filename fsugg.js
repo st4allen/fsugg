@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.7
+// @version      27.0.8
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.7";
+        const FSU_VERSION = "27.0.8";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -803,65 +803,60 @@
                 view.state = UTNotificationView.UIStates.SHOWN;
             };
 
-            const mkBtn = (label, primary, onClick) => {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.textContent = label;
-                btn.style.cssText = [
-                    "cursor:pointer",
-                    "border-radius:12px",
-                    "padding:5px 10px",
-                    "font-size:12px",
-                    "font-weight:600",
-                    "white-space:nowrap",
-                    primary
-                        ? "background:#e8c273;color:#1b1d22;border:1px solid #e8c273"
-                        : "background:transparent;color:#d8dbe2;border:1px solid rgba(216,219,226,.45)",
-                ].join(";");
-                btn.addEventListener("click", (ev) => {
+            //27.0.8 简化：保留失败信息，只放一个「重新加载球员」按钮；点击同时绑定 pointerup 和 click，
+            //        并显式打开 pointer-events，避免被通知层的穿透设置吃掉点击
+            root.style.pointerEvents = "auto";
+            const bindTap = (el, fn) => {
+                const handler = (ev) => {
                     if (ev && ev.stopPropagation) ev.stopPropagation();
-                    onClick();
-                });
-                return btn;
+                    fn();
+                };
+                el.addEventListener("pointerup", handler);
+                el.addEventListener("click", handler);
             };
 
             const detailEl = document.createElement("div");
             detailEl.style.cssText =
-                "font-size:12px;line-height:1.5;opacity:.72;margin-top:4px;word-break:break-all;";
+                "font-size:12px;line-height:1.45;opacity:.8;margin-top:4px;word-break:break-word;";
             detailEl.textContent = detail || fy("roster.loadfail.detail");
 
-            const actions = document.createElement("div");
-            actions.style.cssText =
-                "display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center;";
-            actions.appendChild(
-                mkBtn(fy("roster.loadfail.retry"), true, () => {
-                    LOG.info("ui", "用户点击「重新加载球员」");
-                    events.closeRosterFailNotice();
-                    events.reloadPlayers(true);
-                }),
-            );
-            actions.appendChild(
-                mkBtn(fy("roster.loadfail.logs"), false, () => {
-                    const nav = cntlr.current()?.getNavigationController();
-                    if (nav) nav.pushViewController(new fsuLogC());
-                    else LOG.warn("ui", "无法打开日志页：导航不可用");
-                }),
-            );
+            const retryBtn = document.createElement("button");
+            retryBtn.type = "button";
+            retryBtn.textContent = fy("roster.loadfail.retry");
+            retryBtn.style.cssText = [
+                "display:block",
+                "width:100%",
+                "box-sizing:border-box",
+                "margin-top:8px",
+                "padding:7px 10px",
+                "border-radius:16px",
+                "border:1px solid #e8c273",
+                "background:#e8c273",
+                "color:#1b1d22",
+                "font-size:13px",
+                "font-weight:700",
+                "cursor:pointer",
+                "pointer-events:auto",
+            ].join(";");
+            bindTap(retryBtn, () => {
+                LOG.info("ui", "用户点击「重新加载球员」");
+                events.closeRosterFailNotice();
+                events.reloadPlayers(true);
+            });
 
             const closeBtn = document.createElement("button");
             closeBtn.type = "button";
             closeBtn.textContent = "✕";
             closeBtn.setAttribute("aria-label", "close");
             closeBtn.style.cssText =
-                "position:absolute;top:4px;right:4px;width:20px;height:20px;line-height:18px;text-align:center;border-radius:10px;border:none;background:transparent;color:#d8dbe2;opacity:.75;cursor:pointer;font-size:12px;";
-            closeBtn.addEventListener("click", (ev) => {
-                if (ev && ev.stopPropagation) ev.stopPropagation();
+                "position:absolute;top:4px;right:4px;width:22px;height:22px;line-height:20px;text-align:center;border-radius:11px;border:none;background:rgba(0,0,0,.25);color:#d8dbe2;opacity:.8;cursor:pointer;font-size:12px;pointer-events:auto;";
+            bindTap(closeBtn, () => {
                 LOG.info("ui", "用户关闭了失败提示");
                 events.closeRosterFailNotice();
             });
 
             root.appendChild(detailEl);
-            root.appendChild(actions);
+            root.appendChild(retryBtn);
             root.appendChild(closeBtn);
             layer.addSubview(view, layer.getRootElement());
             layer.layoutSubviews();
@@ -2554,9 +2549,9 @@
                 "Please enter a number, entering empty will reset to 5 times",
             ],
             "settingsbutton.phone": [
-                "说明、入口、询价",
-                "說明、入口、詢價",
-                "desc、entrance、query",
+                "说明、入口、询价、日志",
+                "說明、入口、詢價、日誌",
+                "desc、entrance、query、logs",
             ],
             "notice.lockplayer": [
                 "锁定球员成功",
@@ -9864,7 +9859,11 @@
                 if (force) items.reset();
 
                 step = "stats";
-                const stats = await readSbcInventoryResponse(services.Club.getStats(), signal);
+                const stats = await readInventoryWithRetry(
+                    () => services.Club.getStats(),
+                    signal,
+                    "club stats",
+                );
                 const statCount = stats?.stats?.find((entry) => entry.type === "players")?.count;
                 playerCount = statCount;
                 if (!Number.isInteger(statCount) || statCount < 0) {
@@ -9879,6 +9878,12 @@
                     (item) => item.pile === ItemPile.CLUB && item.isPlayer(),
                 ).length;
                 needsScan = force || playerCount !== cachedCount;
+                LOG.info("roster", "俱乐部球员数量", {
+                    server: playerCount,
+                    cached: cachedCount,
+                    needScan: needsScan,
+                    force: force,
+                });
                 if (!currentSession()) return;
                 preload.progress?.update(["loading.inventory.club", needsScan ? 0 : cachedCount, playerCount]);
                 if (needsScan) {
@@ -9891,10 +9896,15 @@
                 if (services.Configuration.checkFeatureEnabled(UTServerSettingsRepository.KEY.STORAGE_PILE_ENABLED)) {
                     step = "storage";
                     preload.progress?.update("loading.inventory.storage");
-                    await readSbcInventoryResponse(
-                        services.Item.searchStorageItems(new UTSearchCriteriaDTO()),
+                    LOG.info("roster", "开始读取 SBC 仓库", {});
+                    const storage = await readInventoryWithRetry(
+                        () => services.Item.searchStorageItems(new UTSearchCriteriaDTO()),
                         signal,
+                        "storage inventory",
                     );
+                    LOG.info("roster", "SBC 仓库读取完成", {
+                        items: Array.isArray(storage?.items) ? storage.items.length : 0,
+                    });
                 }
                 if (!currentSession()) return;
                 step = "done";
@@ -11512,26 +11522,24 @@
                 );
                 b.appendChild(this._fsuqueries.__root);
 
-                //27.0.6 设置页底部：查看日志入口
-                this._fsuLogBox = events.createElementWithConfig("div", {
-                    classList: ["fsu-setbox"],
-                });
-                const logTitle = document.createElement("h4");
-                logTitle.textContent = fy("log.settings.title");
-                this._fsuLogBox.appendChild(logTitle);
-                this._fsuLogBox.appendChild(
-                    events.createButton(
-                        new UTStandardButtonControl(),
-                        fy("log.settings.entry"),
-                        () => {
+                //27.0.8 查看日志按钮：与「说明 / 入口 / 询价」同一行同一套控件，保证样式和点击行为一致
+                this._fsulog = events.createButton(
+                    new UTStandardButtonControl(),
+                    isPhone() ? buttonText[3] || fy("log.settings.entry") : fy("log.settings.entry"),
+                    () => {
+                        try {
                             const nav = cntlr.current().getNavigationController();
                             if (nav) nav.pushViewController(new fsuLogC());
-                        },
-                        "call-to-action",
-                        { marginTop: "8px" },
-                    ).getRootElement(),
+                            else LOG.warn("ui", "无法打开日志页：导航不可用");
+                        } catch (error) {
+                            LOG.error("ui", "打开日志页失败", {
+                                error: String(error?.message || error),
+                            });
+                        }
+                    },
+                    "call-to-action",
                 );
-                b.appendChild(this._fsuLogBox);
+                b.appendChild(this._fsulog.__root);
 
                 this.__content.appendChild(b);
                 e.appendChild(this.__content);
@@ -11589,32 +11597,20 @@
                 "font-weight:700;font-size:15px;letter-spacing:.4px;color:#e8c273;flex:1;min-width:120px;";
             bar.appendChild(title);
 
-            const mkBtn = (label, primary, onClick) => {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.textContent = label;
-                btn.style.cssText = [
-                    "cursor:pointer",
-                    "border-radius:14px",
-                    "padding:5px 12px",
-                    "font-size:12px",
-                    "font-weight:600",
-                    "transition:.15s",
-                    primary
-                        ? "background:#e8c273;color:#1b1d22;border:1px solid #e8c273"
-                        : "background:transparent;color:#d8dbe2;border:1px solid rgba(216,219,226,.45)",
-                ].join(";");
-                btn.addEventListener("click", onClick);
-                return btn;
+            //27.0.8 按钮统一用 EA 原生控件，避免原生 button 在 EA 视图里拿不到点击事件
+            const mkBtn = (label, onClick, style) => {
+                const control = new UTStandardButtonControl();
+                events.createButton(control, label, onClick, "call-to-action", style);
+                return control;
             };
 
-            bar.appendChild(mkBtn(fy("log.copy"), true, () => this.copyAll()));
+            bar.appendChild(mkBtn(fy("log.copy"), () => this.copyAll()).__root);
             bar.appendChild(
-                mkBtn(fy("log.clear"), false, () => {
+                mkBtn(fy("log.clear"), () => {
                     LOG.clear();
                     LOG.info("log", "日志已清空");
                     this.render();
-                }),
+                }).__root,
             );
 
             const filterBar = document.createElement("div");
@@ -11627,18 +11623,15 @@
                 ["warn", fy("log.filter.warn")],
                 ["net", fy("log.filter.net")],
             ].forEach(([key, label]) => {
-                const chip = document.createElement("button");
-                chip.type = "button";
-                chip.textContent = label;
-                chip.style.cssText =
-                    "cursor:pointer;border-radius:12px;padding:3px 10px;font-size:12px;border:1px solid rgba(232,194,115,.4);background:transparent;color:#d8dbe2;";
-                chip.addEventListener("click", () => {
+                const chip = new UTGroupButtonControl();
+                events.createButton(chip, label, () => {
                     this._filter = key;
                     this.syncFilterStyle();
                     this.render();
                 });
-                this._filterBtns[key] = chip;
-                filterBar.appendChild(chip);
+                chip.__root.style.marginRight = "6px";
+                this._filterBtns[key] = chip.__root;
+                filterBar.appendChild(chip.__root);
             });
 
             const list = document.createElement("div");
@@ -11665,10 +11658,10 @@
             if (!this._filterBtns) return;
             Object.keys(this._filterBtns).forEach((key) => {
                 const active = key === this._filter;
-                const chip = this._filterBtns[key];
-                chip.style.background = active ? "#e8c273" : "transparent";
-                chip.style.color = active ? "#1b1d22" : "#d8dbe2";
-                chip.style.fontWeight = active ? "700" : "400";
+                const el = this._filterBtns[key];
+                if (!el) return;
+                el.style.opacity = active ? "1" : "0.55";
+                el.style.outline = active ? "2px solid #e8c273" : "none";
             });
         };
         fsuLogSV.prototype.render = function () {
@@ -17716,8 +17709,35 @@
             return newChallenge;
         };
 
+        //27.0.8 库存请求超时：手机端 EA 接口偶尔十几秒才返回，原先写死 8 秒会直接判失败
+        const INVENTORY_TIMEOUT = 30000;
+        //超时后自动重试一次，偶发的慢请求不至于直接判失败
+        const readInventoryWithRetry = async (observableFactory, signal, label) => {
+            let lastError;
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                try {
+                    return await readSbcInventoryResponse(
+                        observableFactory(),
+                        signal,
+                        attempt === 1 ? label : `${label} retry`,
+                    );
+                } catch (error) {
+                    lastError = error;
+                    const isTimeout = /timeout/i.test(String(error?.message || ""));
+                    if (attempt >= 2 || !isTimeout) throw error;
+                    LOG.warn("roster", "库存请求超时，自动重试一次", {
+                        request: label,
+                    });
+                    if (typeof events.wait === "function") {
+                        await events.wait(0.5, 1);
+                    }
+                }
+            }
+            throw lastError;
+        };
         const readSbcInventoryResponse = (observable, signal, request = "inventory", log) => new Promise((resolve, reject) => {
                 const owner = {};
+                const startedAt = Date.now();
                 let done = false;
                 const finish = (error, value) => {
                     if (done) return;
@@ -17729,19 +17749,49 @@
                 };
                 const cancel = () => {
                     log?.("save.cancelled", { request }, "warn");
+                    LOG.warn("roster", "库存请求被取消", {
+                        request,
+                        ms: Date.now() - startedAt,
+                    });
                     finish(new Error("cancelled"));
                 };
                 const timer = setTimeout(() => {
-                    log?.("save.timeout", { request, timeoutMs: 8000 }, "error");
+                    log?.("save.timeout", { request, timeoutMs: INVENTORY_TIMEOUT }, "error");
+                    LOG.error("roster", "库存请求超时", {
+                        request,
+                        timeoutMs: INVENTORY_TIMEOUT,
+                    });
                     finish(new Error(`${request} timeout`));
-                }, 8000);
+                }, INVENTORY_TIMEOUT);
                 signal.addEventListener("abort", cancel, { once: true });
                 try {
-                    log?.("save.waiting", { request, timeoutMs: 8000 });
+                    log?.("save.waiting", { request, timeoutMs: INVENTORY_TIMEOUT });
+                    LOG.debug("roster", "库存请求已发出", {
+                        request,
+                        timeoutMs: INVENTORY_TIMEOUT,
+                    });
                     observable.observe(owner, (_, result) => {
                         log?.("save.response", {
                             success: result.success, status: result.status, code: result.error?.code,
                         }, result.success ? "info" : "error");
+                        const ms = Date.now() - startedAt;
+                        const items = Array.isArray(result.response?.items) ? result.response.items.length : undefined;
+                        if (result.success) {
+                            LOG.info("roster", "库存请求返回", {
+                                request,
+                                ms,
+                                items,
+                                retrievedAll: result.response?.retrievedAll,
+                                endOfList: result.response?.endOfList,
+                            });
+                        } else {
+                            LOG.error("roster", "库存请求失败", {
+                                request,
+                                ms,
+                                status: result.status,
+                                eaCode: result.error?.code,
+                            });
+                        }
                         if (result.success) {
                             finish(null, result.response ?? result.data);
                             return;
@@ -17766,13 +17816,19 @@
                 const criteria = new UTSearchCriteriaDTO();
                 Object.assign(criteria, { type: "player", sortBy: "ovr", sort: "desc", count: 100, offset, pileSearchType: PileSearchType.CLUB });
                 Object.defineProperty(criteria, "cacheable", { value: false });
-                const page = await readSbcInventoryResponse(services.Club.search(criteria), signal);
+                const page = await readSbcInventoryResponse(services.Club.search(criteria), signal, `club page @${offset}`);
                 if (!Array.isArray(page?.items)) throw new Error("invalid club inventory response");
                 for (const item of page.items) {
                     if (item.pile !== ItemPile.CLUB || items.has(item.id)) throw new Error("club inventory changed during pagination");
                     items.set(item.id, item);
                 }
                 onProgress?.(items.size);
+                LOG.debug("roster", "俱乐部分页已处理", {
+                    offset,
+                    got: page.items.length,
+                    total: items.size,
+                    retrievedAll: page.retrievedAll,
+                });
                 if (page.retrievedAll) return [...items.values()];
                 if (!page.items.length) throw new Error("club inventory pagination did not advance");
                 offset += page.items.length;
