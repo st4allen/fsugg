@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.6
+// @version      27.0.7
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.6";
+        const FSU_VERSION = "27.0.7";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -759,6 +759,138 @@
                     layer.layoutSubviews();
                 },
             };
+        };
+        //27.0.7 球员加载失败常驻提示：复用加载进度那条原生通知的样式与位置（桌面右上角 / 手机左下角），
+        //        内嵌「重新加载球员」按钮，自带 ✕ 关闭，关闭后不影响其他功能
+        let rosterFailNotice = null;
+        let rosterFailShown = 0;
+        events.closeRosterFailNotice = () => {
+            if (!rosterFailNotice) return;
+            rosterFailNotice.close();
+            rosterFailNotice = null;
+        };
+        events.createRosterFailNotice = (detail) => {
+            if (rosterFailNotice) return rosterFailNotice;
+            if (rosterFailShown >= 2) {
+                LOG.info("ui", "失败提示已达本会话上限，仅保留日志");
+                return null;
+            }
+            let layer;
+            try {
+                layer = getAppMain()._UINotificationLayer.getView();
+            } catch (error) {
+                LOG.warn("ui", "通知层不可用，跳过失败提示", {
+                    error: String(error?.message || error),
+                });
+                return null;
+            }
+            const view = new UTNotificationView(
+                new UINotificationDTO(
+                    fy("roster.loadfail.title"),
+                    UINotificationType.NEGATIVE,
+                ),
+            );
+            view.init();
+            const root = view.getRootElement();
+            root.classList.add("fsu-loading-notice", "fsu-roster-fail-notice");
+            root.style.position = "relative";
+            root.style.paddingRight = "26px";
+            root.style.maxWidth = isPhone() ? "86vw" : "320px";
+            const content = root.querySelector("p");
+            if (content) content.textContent = fy("roster.loadfail.title");
+            // 保持常驻，不走原生通知的自动消失计时
+            view.display = () => {
+                view.state = UTNotificationView.UIStates.SHOWN;
+            };
+
+            const mkBtn = (label, primary, onClick) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = label;
+                btn.style.cssText = [
+                    "cursor:pointer",
+                    "border-radius:12px",
+                    "padding:5px 10px",
+                    "font-size:12px",
+                    "font-weight:600",
+                    "white-space:nowrap",
+                    primary
+                        ? "background:#e8c273;color:#1b1d22;border:1px solid #e8c273"
+                        : "background:transparent;color:#d8dbe2;border:1px solid rgba(216,219,226,.45)",
+                ].join(";");
+                btn.addEventListener("click", (ev) => {
+                    if (ev && ev.stopPropagation) ev.stopPropagation();
+                    onClick();
+                });
+                return btn;
+            };
+
+            const detailEl = document.createElement("div");
+            detailEl.style.cssText =
+                "font-size:12px;line-height:1.5;opacity:.72;margin-top:4px;word-break:break-all;";
+            detailEl.textContent = detail || fy("roster.loadfail.detail");
+
+            const actions = document.createElement("div");
+            actions.style.cssText =
+                "display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center;";
+            actions.appendChild(
+                mkBtn(fy("roster.loadfail.retry"), true, () => {
+                    LOG.info("ui", "用户点击「重新加载球员」");
+                    events.closeRosterFailNotice();
+                    events.reloadPlayers(true);
+                }),
+            );
+            actions.appendChild(
+                mkBtn(fy("roster.loadfail.logs"), false, () => {
+                    const nav = cntlr.current()?.getNavigationController();
+                    if (nav) nav.pushViewController(new fsuLogC());
+                    else LOG.warn("ui", "无法打开日志页：导航不可用");
+                }),
+            );
+
+            const closeBtn = document.createElement("button");
+            closeBtn.type = "button";
+            closeBtn.textContent = "✕";
+            closeBtn.setAttribute("aria-label", "close");
+            closeBtn.style.cssText =
+                "position:absolute;top:4px;right:4px;width:20px;height:20px;line-height:18px;text-align:center;border-radius:10px;border:none;background:transparent;color:#d8dbe2;opacity:.75;cursor:pointer;font-size:12px;";
+            closeBtn.addEventListener("click", (ev) => {
+                if (ev && ev.stopPropagation) ev.stopPropagation();
+                LOG.info("ui", "用户关闭了失败提示");
+                events.closeRosterFailNotice();
+            });
+
+            root.appendChild(detailEl);
+            root.appendChild(actions);
+            root.appendChild(closeBtn);
+            layer.addSubview(view, layer.getRootElement());
+            layer.layoutSubviews();
+
+            let closed = false;
+            rosterFailShown++;
+            rosterFailNotice = {
+                close() {
+                    if (closed) return;
+                    closed = true;
+                    try {
+                        if (root.isConnected) {
+                            view.removeFromSuperview();
+                            view.dealloc();
+                        }
+                    } catch (error) {
+                        LOG.debug("ui", "移除失败提示时出错", {
+                            error: String(error?.message || error),
+                        });
+                    }
+                    try {
+                        layer.layoutSubviews();
+                    } catch (error) {
+                        /* ignore */
+                    }
+                },
+            };
+            LOG.info("ui", "已显示加载失败提示", { times: rosterFailShown });
+            return rosterFailNotice;
         };
         const dialogOptions = enums.UIDialogOptions;
         if (dialogOptions && Object.isExtensible(dialogOptions)) {
@@ -2200,6 +2332,10 @@
             "log.copied": ["已复制，可直接粘贴到 Issues 里", "已複製，可直接貼到 Issues", "Copied, paste it into the issue"],
             "log.copyfail": ["复制失败，请长按选择文本", "複製失敗，請長按選取文字", "Copy failed, select the text manually"],
             "log.foot": ["最多保留 500 条 · 敏感信息已脱敏 · 仅存内存", "最多保留 500 條 · 敏感資訊已脫敏 · 僅存記憶體", "Last 500 entries · secrets redacted · in-memory only"],
+            "roster.loadfail.title": ["球员加载失败", "球員載入失敗", "Player data failed to load"],
+            "roster.loadfail.detail": ["已记录失败日志，可复制给开发者定位", "已記錄失敗日誌，可複製給開發者定位", "Failure was logged and can be copied for diagnosis"],
+            "roster.loadfail.retry": ["重新加载球员", "重新載入球員", "Reload players"],
+            "roster.loadfail.logs": ["查看日志", "檢視日誌", "View logs"],
             "loading.inventory.stats": ["正在获取俱乐部球员数量…", "正在取得俱樂部球員數量…", "Reading club player count…"],
             "loading.inventory.club": ["俱乐部球员：%1 / %2", "俱樂部球員：%1 / %2", "Club players: %1 / %2"],
             "loading.inventory.storage": ["正在读取 SBC 仓库…", "正在讀取 SBC 倉庫…", "Reading SBC storage…"],
@@ -9770,6 +9906,7 @@
                     scanned: needsScan,
                     ms: Date.now() - startedAt,
                 });
+                events.closeRosterFailNotice();
                 if (needsScan) events.notice("notice.ldatasuccess", 0);
             }).catch((error) => {
                 if (!currentSession()) {
@@ -9791,6 +9928,14 @@
                     apiPlatform: info.apiPlatform,
                 });
                 events.notice("notice.ldataerror", 2);
+                //27.0.7 等原生提示消失后再弹常驻提示，避免两个提示叠在一起
+                const failedStep = step;
+                setTimeout(() => {
+                    if (info.base.state) return;
+                    events.createRosterFailNotice(
+                        `${fy("roster.loadfail.detail")} · ${failedStep}`,
+                    );
+                }, 1800);
             }).finally(() => {
                 preload.progress?.close();
                 if (playerPreload === preload) playerPreload = undefined;
