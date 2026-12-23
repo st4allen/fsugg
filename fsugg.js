@@ -1905,6 +1905,7 @@
             ],
             "set.title": ["FSUGG设置", "FSUGG設定", "FSUGG Settings"],
             "set.version": ["当前版本：v%1", "目前版本：v%1", "Current version: v%1"],
+            "set.reloadplayers": ["重载球员", "重載球員", "Reload players"],
             "set.card.title": [
                 "球员卡信息",
                 "球員卡資訊",
@@ -2180,8 +2181,15 @@
             ],
             "tile.projecttitle": ["一起改进", "一起改進", "Improve together"],
             "tile.projecttext": ["欢迎报告问题，贡献想法和代码。", "歡迎回報問題、貢獻程式碼、改進功能。", "Welcome bug reports, code contributions and feature improvements."],
-            "tile.tutorialtitle": ["使用教程", "使用教學", "Tutorial"],
-            "tile.tutorialtext": ["查看FSUGG视频教程 ", "查看FSUGG影片教學", "Learn how to use FSUGG with video tutorials."],
+            "tile.tutorialtitle": ["支持FSUGG", "支持FSUGG", "Support FSUGG"],
+            "tile.tutorialtext": ["查看教程、关注账号或赞赏作者", "查看教程、關注帳號或贊賞作者", "Tutorials, social links, and donations"],
+            "support.title": ["支持 FSUGG", "支持 FSUGG", "Support FSUGG"],
+            "support.bilibili": ["B站视频教程", "B站影片教學", "Bilibili tutorial"],
+            "support.bilibiliDesc": ["跟着视频了解 FSUGG 用法", "跟著影片了解 FSUGG 用法", "Learn FSUGG with video tutorials"],
+            "support.douyin": ["抖音账号", "抖音帳號", "Douyin"],
+            "support.douyinDesc": ["关注最新动态与更新", "關注最新動態與更新", "Follow the latest updates"],
+            "support.sponsor": ["赞赏作者", "讚賞作者", "Sponsor author"],
+            "support.sponsorDesc": ["前往 GitHub 仓库支持开源", "前往 GitHub 倉庫支持開源", "Support the open-source project on GitHub"],
             "notice.viewnotready": ["页面尚未准备好，请返回后重试。", "頁面尚未準備好，請返回後重試。", "The page is not ready. Go back and try again."],
             "set.sbc.cback": [
                 "假想球员购买自动分配",
@@ -4236,7 +4244,6 @@
                 const loadedText = version
                     ? ["notice.succeededVersion", version]
                     : "notice.succeeded";
-                events.notice(loadedText, 0);
                 let psBtn = events.createElementWithConfig("div", {
                     textContent: fy(loadedText),
                     style: {
@@ -9251,6 +9258,148 @@
             return t;
         };
 
+        //27.0.9 支持 FSUGG 弹窗：教程 / 账号 / 赞赏作者
+        events.openSupportModal = () => {
+            const old = document.getElementById("fsugg-support-modal");
+            if (old) old.remove();
+
+            const entries = [
+                {
+                    key: "bilibili",
+                    url: "https://space.bilibili.com/278129481",
+                    color: "#fb7299",
+                },
+                {
+                    key: "douyin",
+                    url: "https://www.douyin.com",
+                    color: "#25f4ee",
+                },
+                {
+                    key: "sponsor",
+                    url: "https://github.com/st4allen/fsugg",
+                    color: "#e8c273",
+                },
+            ];
+
+            const backdrop = events.createElementWithConfig("div", {
+                id: "fsugg-support-modal",
+            });
+            backdrop.style.cssText =
+                "position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,12,20,.72);font-family:UltimateTeamCondensed,ui-sans-serif,system-ui,sans-serif;";
+
+            const card = events.createElementWithConfig("div", {
+                className: "fsu-support-card",
+            });
+            card.style.cssText =
+                "width:min(420px,92vw);background:linear-gradient(160deg,#1d2834 0%,#141c26 100%);border:1px solid rgba(232,194,115,.28);border-radius:16px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.55);color:#f0f4f8;";
+
+            const head = events.createElementWithConfig("div", {
+                style: {
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                },
+            });
+            const title = events.createElementWithConfig("div", {
+                textContent: fy("support.title"),
+                style: {
+                    fontWeight: 700,
+                    fontSize: "17px",
+                    color: "#e8c273",
+                    letterSpacing: ".4px",
+                },
+            });
+            const close = events.createElementWithConfig("button", {
+                textContent: "×",
+                style: {
+                    flex: "0 0 auto",
+                    width: "30px",
+                    height: "30px",
+                    lineHeight: "1",
+                    border: "1px solid rgba(255,255,255,.12)",
+                    borderRadius: "8px",
+                    background: "rgba(255,255,255,.06)",
+                    color: "#c9d4de",
+                    fontSize: "18px",
+                    cursor: "pointer",
+                },
+            });
+            head.appendChild(title);
+            head.appendChild(close);
+            card.appendChild(head);
+
+            entries.forEach((entry) => {
+                const row = events.createElementWithConfig("button", {
+                    className: "fsu-support-row",
+                });
+                row.style.cssText =
+                    "display:flex;align-items:center;gap:13px;width:100%;margin-top:14px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
+                const dot = events.createElementWithConfig("span", {
+                    style: {
+                        width: "10px",
+                        height: "10px",
+                        borderRadius: "50%",
+                        background: entry.color,
+                        flex: "0 0 auto",
+                    },
+                });
+                const text = events.createElementWithConfig("span", {
+                    style: { flex: "1", minWidth: "0" },
+                });
+                const t1 = events.createElementWithConfig("span", {
+                    textContent: fy(`support.${entry.key}`),
+                    style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                });
+                const t2 = events.createElementWithConfig("span", {
+                    textContent: fy(`support.${entry.key}Desc`),
+                    style: {
+                        display: "block",
+                        marginTop: "3px",
+                        fontSize: "12px",
+                        color: "#9fb0c0",
+                    },
+                });
+                text.appendChild(t1);
+                text.appendChild(t2);
+                const arrow = events.createElementWithConfig("span", {
+                    textContent: "›",
+                    style: {
+                        color: "#8fa1b3",
+                        fontSize: "18px",
+                        flex: "0 0 auto",
+                    },
+                });
+                row.appendChild(dot);
+                row.appendChild(text);
+                row.appendChild(arrow);
+                row.addEventListener("click", () => {
+                    GM_openInTab(entry.url, {
+                        active: true,
+                        insert: true,
+                        setParent: true,
+                    });
+                });
+                card.appendChild(row);
+            });
+
+            backdrop.appendChild(card);
+            document.body.appendChild(backdrop);
+
+            const onKey = (e) => {
+                if (e.key === "Escape") closeModal();
+            };
+            const closeModal = () => {
+                document.removeEventListener("keydown", onKey);
+                backdrop.remove();
+            };
+            close.addEventListener("click", closeModal);
+            backdrop.addEventListener("click", (e) => {
+                if (e.target === backdrop) closeModal();
+            });
+            document.addEventListener("keydown", onKey);
+        };
+
         //26.04 默契球员读取
         events.getChemistryPlayers = (controller, targetChemistry) => {
             const players = _.map(controller.squad.getFieldPlayers(), (i) => {
@@ -9800,7 +9949,7 @@
                 this._fsuTutorial = events.createTile(
                     fy("tile.tutorialtitle"),
                     fy("tile.tutorialtext"),
-                    () => GM_openInTab("https://space.bilibili.com/278129481", { active: true, insert: true, setParent: true }),
+                    () => events.openSupportModal(),
                 );
                 this._fsuProject.__root.after(this._fsuTutorial.__root);
 
@@ -11415,6 +11564,9 @@
             header.insertBefore(badge, brand ? brand.nextSibling : null);
         };
         GM_addStyle(`
+            .fsu-version-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+            .fsu-version-row .fsu-version { flex: 1; min-width: 0; }
+            .fsu-version-row .btn-standard.mini { flex: 0 0 auto; }
             .fsu-version-badge .fsu-version-badge-ver { margin-left: 8px; }
             .fsu-version-badge .fsu-version-badge-ver::before { content: "("; }
             .fsu-version-badge .fsu-version-badge-ver::after { content: ")"; }
@@ -11461,7 +11613,20 @@
                 let i = document.createElement("div");
                 i.classList.add("ut-pinned-list");
 
-                i.appendChild(events.createVersionLine());
+                const versionRow = events.createElementWithConfig("div", {
+                    className: "fsu-version-row",
+                });
+                versionRow.appendChild(events.createVersionLine());
+                const reloadBtn = events.createButton(
+                    new UTStandardButtonControl(),
+                    fy("set.reloadplayers"),
+                    async () => {
+                        void events.reloadPlayers(true);
+                    },
+                    "call-to-action mini",
+                );
+                versionRow.appendChild(reloadBtn.__root);
+                i.appendChild(versionRow);
 
                 let ics = document.createElement("div");
                 ics.classList.add("sort-filter-container");
@@ -11713,9 +11878,17 @@
                     this.syncFilterStyle();
                     this.render();
                 });
-                chip.__root.style.marginRight = "6px";
-                this._filterBtns[key] = chip.__root;
-                filterBar.appendChild(chip.__root);
+                const chipRoot = chip.__root;
+                chipRoot.style.marginRight = "6px";
+                chipRoot.style.color = "#d6dee7";
+                chipRoot.style.background = "rgba(255,255,255,.07)";
+                chipRoot.style.borderRadius = "6px";
+                chipRoot.style.padding = "5px 12px";
+                chipRoot.style.fontSize = "12px";
+                chipRoot.style.fontWeight = "500";
+                chipRoot.style.cursor = "pointer";
+                this._filterBtns[key] = chipRoot;
+                filterBar.appendChild(chipRoot);
             });
 
             const list = document.createElement("div");
@@ -11744,7 +11917,11 @@
                 const active = key === this._filter;
                 const el = this._filterBtns[key];
                 if (!el) return;
-                el.style.opacity = active ? "1" : "0.55";
+                el.style.opacity = "1";
+                el.style.color = active ? "#ffffff" : "#aeb9c4";
+                el.style.background = active
+                    ? "rgba(54,184,75,.22)"
+                    : "rgba(255,255,255,.07)";
                 el.style.outline = active ? "2px solid #e8c273" : "none";
             });
         };

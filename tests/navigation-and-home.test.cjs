@@ -70,8 +70,8 @@ test("uninitialized SBC panes report failure without calling native getView on n
     assert.ok(f.notices.every(([key, type]) => key === "notice.viewnotready" && type === 2));
 });
 
-test("home keeps configuration, one project entry and the Bilibili tutorial without duplicate entries", () => {
-    const tiles = [], links = [], nativeCalls = [], waits = [];
+test("home keeps configuration, one project entry and the support modal without duplicate entries", () => {
+    const tiles = [], links = [], nativeCalls = [], waits = [], supportCalls = [];
     function Home() {}
     function Settings() {}
     const view = new Home();
@@ -89,6 +89,7 @@ test("home keeps configuration, one project entry and the Bilibili tutorial with
                 tiles.push(tile); return tile;
             },
             waitForClickShieldToHide: (callback) => waits.push(callback),
+            openSupportModal: () => supportCalls.push({}),
         },
         console: { log() {}, warn() {} },
     });
@@ -98,8 +99,9 @@ test("home keeps configuration, one project entry and the Bilibili tutorial with
     assert.deepEqual(tiles.map(({ title }) => title), ["tile.settitle", "tile.projecttitle", "tile.tutorialtitle"]);
     assert.match(source, /"tile\.projecttitle": \["一起改进",/);
     assert.match(source, /"tile\.projecttext": \["欢迎报告问题，贡献想法和代码。",/);
-    assert.match(source, /"tile\.tutorialtitle": \["使用教程",/);
+    assert.match(source, /"tile\.tutorialtitle": \["支持FSUGG",/);
     tiles.forEach(({ click }) => click());
-    assert.deepEqual(links.map(([url]) => url), ["https://github.com/st4allen/fsugg", "https://space.bilibili.com/278129481"]);
+    assert.deepEqual(links.map(([url]) => url), ["https://github.com/st4allen/fsugg"]);
+    assert.equal(supportCalls.length, 1);
     assert.equal(waits.length, 1, "Initial data loading remains; only the manual reload tile is removed");
 });
