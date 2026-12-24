@@ -2007,6 +2007,26 @@
                 "目前條件下無超額≤20分方案，採用超額最小方案：已選 %1 張，積分 %2 / %3，超額 %4 分，未提交。",
                 "No selection within 20 surplus points under current constraints. Using minimum surplus: %1 cards, %2 / %3 points (+%4). Not submitted.",
             ],
+            "daily.tab": ["每日", "每日", "Daily"],
+            "daily.btn": ["一键完成", "一鍵完成", "Complete all"],
+            "daily.bar.todo": ["今天还有 %1 个没做完，按 铜→银→金 顺序完成，交完即开对应奖励包", "今天還有 %1 個沒做完，按 銅→銀→金 順序完成，交完即開對應獎勵包", "%1 daily SBC(s) left. Runs bronze → silver → gold, opening each reward pack after submission"],
+            "daily.bar.done": ["今日每日 SBC 已全部完成", "今日每日 SBC 已全部完成", "All daily SBCs are done today"],
+            "daily.panel.title": ["一键完成每日 SBC", "一鍵完成每日 SBC", "Complete daily SBCs"],
+            "daily.panel.order": ["顺序：%1", "順序：%1", "Order: %1"],
+            "daily.start": ["开始", "開始", "Start"],
+            "daily.running": ["进行中…", "進行中…", "Running…"],
+            "daily.goldopt": ["金卡奖励包也自动开（默认不开）", "金卡獎勵包也自動開（預設不開）", "Also open Gold reward packs (off by default)"],
+            "daily.step.build": ["算阵容", "算陣容", "building squad"],
+            "daily.step.submit": ["提交", "提交", "submitting"],
+            "daily.step.pack": ["开奖励包", "開獎勵包", "opening pack"],
+            "daily.summary": ["完成 %1/%2 次，开 %3 个包，用 %4 张卡，开出 %5 张卡", "完成 %1/%2 次，開 %3 個包，用 %4 張卡，開出 %5 張卡", "%1/%2 done, %3 pack(s) opened, %4 cards used, %5 cards opened"],
+            "daily.stop.inventory": ["库存凑不齐合规阵容", "庫存湊不齊合規陣容", "no valid squad from inventory"],
+            "daily.stop.load": ["读取挑战失败：%1", "讀取挑戰失敗：%1", "could not load challenge: %1"],
+            "daily.stop.save": ["保存阵容失败：%1", "儲存陣容失敗：%1", "could not save squad: %1"],
+            "daily.stop.submit": ["提交失败：%1", "提交失敗：%1", "submit failed: %1"],
+            "daily.stop.closed": ["面板已关闭，已停下", "面板已關閉，已停下", "panel closed, stopped"],
+            "daily.stop.nopack": ["未找到对应奖励包", "未找到對應獎勵包", "reward pack not found"],
+            "daily.none": ["没有可做的每日 SBC", "沒有可做的每日 SBC", "No daily SBC available"],
             "notice.templateload": [
                 "读取SBC方案并比价中 请稍后",
                 "讀取SBC方案並比價中 請稍後",
@@ -7180,6 +7200,18 @@
                 this.categoriesIterator.add(fastNav, 2);
                 original = this.categoriesIterator.values();
             }
+            if (!_.some(original, { id: 997 })) {
+                const dailyIds = events.dailySets().map((s) => s.id);
+                if (dailyIds.length) {
+                    const dailyNav = new UTSBCCategoryDTO(
+                        997, 997, fy("daily.tab"), SBCCategoryType.SERVER,
+                    );
+                    dailyNav.setIds = dailyIds;
+                    dailyNav.displayable = true;
+                    this.categoriesIterator.add(dailyNav, 2);
+                    original = this.categoriesIterator.values();
+                }
+            }
             return original;
         };
         //SBC填充导航题头 加载导航额外信息
@@ -7507,6 +7539,7 @@
             const newList = _.orderBy(e, (item) => item.isComplete(), "asc");
             call.task.sbcT.call(this, newList, t);
             this.sbcSetTiles.forEach(events.updateQuickSbcTileSafely);
+            events.dailyBar(this, t);
             const playerArray = this.sbcSetTiles
                 .filter((set) => set.data.awards.length && set.data.awards[0].isItem)
                 .map((set) => set.data.awards[0].item);
@@ -10904,6 +10937,13 @@
             #NotificationLayer .Notification.fsu-roster-fail-notice { align-items: center; }
             #NotificationLayer .Notification.fsu-roster-fail-notice p { margin-top: 0; }
             #NotificationLayer .Notification.fsu-roster-fail-notice .btn-standard { max-width: 12rem; }
+        `);
+        GM_addStyle(`
+            .fsu-daily-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .5rem 1rem; padding: .6rem .85rem; background: #1c2b33; border: 1px solid #65d8ce; border-radius: .6rem; }
+            .fsu-daily-bar-text { flex: 1 1 auto; font-size: .9rem; line-height: 1.35; color: #e7fffb; }
+            .fsu-daily-bar > button.btn-standard { flex: 0 0 auto; }
+            .fsu-daily-opt { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; font-size: .9rem; color: #f2f2f2; }
+            .fsu-daily-opt input { width: 1rem; height: 1rem; }
         `);
         GM_addStyle(`
             button.currency.call-to-action.fsu-challengefastbtn.fsu-quick-sbc-button {
@@ -18767,6 +18807,317 @@
             }
         };
 
+        // ===== 每日 铜/银/金 升级 SBC 一键完成（beta） =====
+        let dailyJob = null;
+        const dailyObs = (observable, ms = 15000) => {
+            const owner = {};
+            return new Promise((resolve) => {
+                const timer = setTimeout(
+                    () => resolve({ success: false, timeout: true }),
+                    ms,
+                );
+                try {
+                    observable.observe(owner, (ob, res) => {
+                        try { ob.unobserve(owner); } catch (_) {}
+                        clearTimeout(timer);
+                        resolve(res || {});
+                    });
+                } catch (err) {
+                    clearTimeout(timer);
+                    resolve({ success: false, error: String(err && err.message || err) });
+                }
+            });
+        };
+        events.dailySets = () => {
+            let sets = [];
+            try {
+                sets = Array.from(services.SBC.repository.getSets());
+            } catch (e) {
+                LOG.error("sbc", "读取 SBC 仓库失败（每日功能）", { err: String(e) });
+                return [];
+            }
+            const now = Date.now() / 1000;
+            const out = [];
+            for (const s of sets) {
+                if (!s) continue;
+                const name = String(s.name || "");
+                const expired = s.endTime && !s.notExpirable && s.endTime < now;
+                const fresh = s.repeatabilityMode === "REFRESH";
+                const nameMatch = /daily|每日|每天|升级|升級|upgrade|bronze|silver|gold|铜|银|金/i.test(name);
+                const left = Math.max(0, (Number(s.repeats) || 1) - (Number(s.timesCompleted) || 0));
+                LOG.debug("sbc", "每日 SBC 候选评估", {
+                    id: s.id, name, fresh, repeats: s.repeats,
+                    completed: s.timesCompleted, expired, left,
+                });
+                if (fresh && nameMatch && !expired) out.push(s);
+            }
+            return out;
+        };
+        events.dailyLeft = (s) => Math.max(0, (Number(s.repeats) || 1) - (Number(s.timesCompleted) || 0));
+        events.dailyTier = (s) => {
+            const name = String(s.name || "");
+            if (/bronze|铜|銅/i.test(name)) return 0;
+            if (/silver|银|銀/i.test(name)) return 1;
+            if (/gold|金/i.test(name)) return 2;
+            return 3;
+        };
+        events.dailyAwardPack = (set) =>
+            (Array.isArray(set.awards) ? set.awards.find((a) => a && a.isPack) : null) || null;
+        events.dailyBar = (view, cat) => {
+            try {
+                const old = document.querySelector(".fsu-daily-bar");
+                if (old) old.remove();
+                if (cat && cat.id !== 997) return;
+                const todo = events.dailySets().filter((s) => events.dailyLeft(s) > 0);
+                const bar = document.createElement("div");
+                bar.className = "fsu-daily-bar";
+                const text = document.createElement("div");
+                text.className = "fsu-daily-bar-text";
+                text.textContent = todo.length
+                    ? fy(["daily.bar.todo", todo.length])
+                    : fy("daily.bar.done");
+                const btn = events.createButton(
+                    new UTStandardButtonControl(),
+                    fy("daily.btn"),
+                    () => events.dailyRun(),
+                    "call-to-action mini",
+                );
+                btn.setInteractionState(todo.length > 0);
+                bar.appendChild(text);
+                bar.appendChild(btn.getRootElement());
+                const anchor = view._navigation?.getRootElement?.() || view.getRootElement();
+                anchor.after(bar);
+            } catch (e) {
+                LOG.error("sbc", "每日 SBC 横条渲染失败", { err: String(e) });
+            }
+        };
+        events.showDailySummary = (sum, total) => {
+            const options = [{ labelEnum: enums.UIDialogOptions.OK }];
+            const popup = new EADialogViewController({
+                dialogOptions: options,
+                message: "",
+                title: fy("daily.panel.title"),
+                type: EADialogView.Type.MESSAGE,
+            });
+            popup._fsuDialogOptions = options;
+            popup.init();
+            const body = popup.getView().__msg;
+            Object.assign(body.style, {
+                padding: "0 clamp(.5rem, 3vw, 2rem)",
+                maxHeight: "calc(90vh - 12rem)",
+                overflowY: "auto",
+            });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy(["daily.summary", sum.ok, total, sum.packs, sum.used, sum.opened]),
+                style: { fontSize: ".9rem", lineHeight: 1.5, margin: ".35rem 0" },
+            }));
+            if (sum.fails.length) {
+                const list = events.createElementWithConfig("div", {
+                    style: { textAlign: "left", maxHeight: "40vh", overflow: "auto" },
+                });
+                sum.fails.forEach((f) => list.appendChild(events.createElementWithConfig("div", {
+                    textContent: `· ${f}`,
+                    style: { fontSize: ".85rem", lineHeight: 1.4, color: "#f2a0a0", margin: ".2rem 0" },
+                })));
+                body.appendChild(list);
+            }
+            gPopupClickShield.setActivePopup(popup);
+        };
+        events.dailyRun = () => {
+            if (dailyJob) { events.notice("openpack.busy", 2); return; }
+            const sets = _.sortBy(
+                events.dailySets().filter((s) => events.dailyLeft(s) > 0),
+                events.dailyTier,
+            );
+            if (!sets.length) { events.notice("daily.none", 1); return; }
+            const total = _.sumBy(sets, events.dailyLeft);
+            const order = sets.map((s) => `${s.name} ×${events.dailyLeft(s)}`).join(" → ");
+            const options = [
+                { labelEnum: enums.UIDialogOptions.OK },
+                { labelEnum: enums.UIDialogOptions.CANCEL },
+            ];
+            const popup = new EADialogViewController({
+                dialogOptions: options,
+                message: "",
+                title: fy("daily.panel.title"),
+                type: EADialogView.Type.MESSAGE,
+            });
+            popup._fsuDialogOptions = options;
+            popup.init();
+            const body = popup.getView().__msg;
+            Object.assign(body.style, {
+                padding: "0 clamp(.5rem, 3vw, 2rem)",
+                maxHeight: "calc(90vh - 12rem)",
+                overflowY: "auto",
+            });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy(["daily.panel.order", order]),
+                style: { fontSize: ".9rem", lineHeight: 1.5, margin: ".35rem 0" },
+            }));
+            const label = document.createElement("label");
+            label.className = "fsu-daily-opt";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            const span = document.createElement("span");
+            span.textContent = fy("daily.goldopt");
+            label.appendChild(checkbox);
+            label.appendChild(span);
+            body.appendChild(label);
+            popup.onExit.observe(popup, (e, z) => {
+                e.unobserve(popup);
+                if (z !== enums.UIDialogOptions.OK) return;
+                events.dailyStart(sets, total, !!checkbox.checked);
+            });
+            gPopupClickShield.setActivePopup(popup);
+        };
+        events.dailyStart = async (sets, total, openGold) => {
+            if (dailyJob) return;
+            dailyJob = { aborted: false };
+            const sum = { ok: 0, packs: 0, used: 0, opened: 0, fails: [] };
+            const signal = new AbortController().signal;
+            events.showLoader();
+            let inventory = [];
+            try {
+                inventory = await events.readSbcClub(signal);
+            } catch (err) {
+                LOG.error("sbc", "每日功能读取俱乐部库存失败", { err: String(err) });
+                sum.fails.push(fy(["daily.stop.load", "club inventory"]));
+            }
+            const storage = repositories.Item.getStorageItems() || [];
+            for (let i = 0; i < sets.length && dailyJob; i++) {
+                const set = sets[i];
+                const left = events.dailyLeft(set);
+                const tier = events.dailyTier(set);
+                const award = events.dailyAwardPack(set);
+                LOG.info("sbc", "每日 SBC 开始一档", { id: set.id, name: set.name, tier, left, openGold });
+                let stop = "";
+                for (let rep = 0; rep < left && !stop; rep++) {
+                    if (signal.aborted) { stop = fy("daily.stop.closed"); break; }
+                    events.changeLoadingText("daily.step.build", [`${set.name} #${rep + 1}`]);
+                    const req = await dailyObs(services.SBC.requestChallengesForSet(set));
+                    const challenges = (req && req.data && req.data.challenges) || [];
+                    const challenge = challenges[0];
+                    if (!challenge) {
+                        stop = fy(["daily.stop.load", String(req.status || "list")]);
+                        LOG.warn("sbc", "每日 SBC 读不到挑战", { set: set.id, status: req.status });
+                        break;
+                    }
+                    if (!challenge.squad) {
+                        const lc = await dailyObs(services.SBC.loadChallenge(challenge));
+                        if (!lc.success || !challenge.squad) {
+                            stop = fy(["daily.stop.load", String(lc.status || "load")]);
+                            LOG.warn("sbc", "每日 SBC 加载挑战失败", { set: set.id, status: lc.status });
+                            break;
+                        }
+                    }
+                    const excluded = events.getSbcExcludedPlayers(events.getLockInventory(inventory.concat(storage)));
+                    const owned = events.getItemBy(
+                        2,
+                        events.ignorePlayerToCriteria({ lock: false }),
+                        undefined,
+                        inventory.concat(storage),
+                    ).filter((p) => p.id > 0 && p.databaseId > 0 && !p.concept
+                        && p.rating <= info.set.goldenrange && !excluded.has(p.databaseId));
+                    let result = await events.sbcInventorySearch(challenge, owned, signal, 6500, {
+                        ignorePosition: info.build.ignorepos,
+                        preferredIds: new Set(storage.map((p) => p.id)),
+                    });
+                    if (!result) {
+                        let concepts = [];
+                        try {
+                            concepts = await events.readSbcInventoryConcepts(challenge, owned, signal);
+                        } catch (err) {
+                            LOG.debug("sbc", "概念球员读取失败（每日功能）", { err: String(err) });
+                        }
+                        if (concepts.length) {
+                            result = await events.sbcInventorySearch(challenge, owned.concat(concepts), signal, 8500, {
+                                ignorePosition: info.build.ignorepos,
+                                minimizeConcepts: true,
+                            });
+                        }
+                    }
+                    if (!result || !Array.isArray(result.items) || result.items.length < result.slots.length) {
+                        stop = fy("daily.stop.inventory");
+                        LOG.warn("sbc", "每日 SBC 库存求解失败", { set: set.id, challenge: challenge.id, solved: !!result });
+                        break;
+                    }
+                    const { items, slots } = result;
+                    const squad = challenge.squad;
+                    squad.removeAllItems();
+                    squad.setPlayers(items.slice(), true);
+                    if (!challenge.meetsRequirements()) {
+                        stop = fy("daily.stop.inventory");
+                        LOG.warn("sbc", "每日 SBC 阵容校验未通过", { set: set.id, challenge: challenge.id });
+                        break;
+                    }
+                    events.changeLoadingText("daily.step.submit", [`${set.name} #${rep + 1}`]);
+                    const sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                    if (!sv.success) {
+                        stop = fy(["daily.stop.save", String(sv.status || "")]);
+                        LOG.warn("sbc", "每日 SBC 保存阵容失败", { set: set.id, status: sv.status });
+                        break;
+                    }
+                    if (!challenge.canSubmit()) {
+                        stop = fy("daily.stop.inventory");
+                        LOG.warn("sbc", "每日 SBC 不可提交", { set: set.id, challenge: challenge.id });
+                        break;
+                    }
+                    if (!services.Configuration.getFeatureSetting(UTServerSettingsRepository.KEY.SBC_ALLOW_UNTRADEABLE)
+                        && challenge.hasUntradeableItems()) {
+                        stop = fy("daily.stop.submit");
+                        LOG.warn("sbc", "每日 SBC 含不可交易卡", { set: set.id, challenge: challenge.id });
+                        break;
+                    }
+                    const sub = await dailyObs(
+                        services.SBC.submitChallenge(
+                            challenge, set,
+                            services.UserSettings.getSBCValidationSkip(),
+                            services.Chemistry.isFeatureEnabled(),
+                        ),
+                        20000,
+                    );
+                    if (!sub.success) {
+                        stop = fy(["daily.stop.submit", String(sub.status || (sub.error && sub.error.code) || "")]);
+                        LOG.warn("sbc", "每日 SBC 提交失败", { set: set.id, status: sub.status, code: sub.error && sub.error.code });
+                        break;
+                    }
+                    sum.ok++;
+                    sum.used += slots.length;
+                    LOG.info("sbc", "每日 SBC 提交成功", { set: set.name, challenge: challenge.id, used: slots.length });
+                    if (award && (tier < 2 || openGold)) {
+                        events.changeLoadingText("daily.step.pack", [set.name]);
+                        await events.wait(1, 1.5);
+                        const packName = services.Localization.localize(`FUT_STORE_PACK_${award.value}_NAME`);
+                        const packReport = await events.openPacks(award.value, packName, 1, !!award.tradable, { quiet: true });
+                        const opened = (packReport && packReport.items) || [];
+                        sum.packs += (packReport && packReport.opened) || 0;
+                        sum.opened += opened.length;
+                        LOG.info("sbc", "每日 SBC 奖励包已开", { set: set.name, packs: packReport && packReport.opened, cards: opened.length });
+                        if (packReport && (packReport.error || packReport.stopped)) {
+                            stop = fy(["daily.stop.nopack", packReport.error || ""]);
+                            break;
+                        }
+                    } else if (award) {
+                        LOG.info("sbc", "金卡包按勾选保留未开", { set: set.name });
+                    }
+                    await events.wait(2.5, 3.5);
+                }
+                if (stop) {
+                    sum.fails.push(`${set.name}: ${stop}`);
+                    break;
+                }
+            }
+            if (dailyJob) dailyJob.aborted = false;
+            dailyJob = null;
+            events.hideLoader();
+            events.showDailySummary(sum, total);
+            LOG.info("sbc", "每日 SBC 流程结束", { ok: sum.ok, total, packs: sum.packs, used: sum.used, opened: sum.opened, fails: sum.fails.length });
+            try {
+                const c = cntlr.current();
+                if (c && typeof c._requestSBCData === "function") c._requestSBCData();
+            } catch (_) {}
+        };
+
         //24.20 临时解决秒数无法显示的问题
         //如修复则进行删除
         EALocalizationService.prototype.localize = function (t, e, i) {
@@ -20119,7 +20470,7 @@
             if (!item.isDiscardable()) throw new Error(fy("openpack.unsupported"));
             return "discard";
         };
-        events.openPacks = async (packId, packName, packNum, tradable) => {
+        events.openPacks = async (packId, packName, packNum, tradable, opts = {}) => {
             if (autoPackJob) {
                 events.notice("openpack.busy", 2);
                 return;
@@ -20128,6 +20479,7 @@
                 events.notice("openpack.invalidquantity", 2);
                 return;
             }
+            const quiet = !!opts.quiet;
             const controller = cntlr.current();
             const report = { packName, requested: packNum, opened: 0, completed: 0, items: [], error: "", stopped: false };
             autoPackJob = report;
@@ -20135,7 +20487,7 @@
             const signal = new AbortController().signal;
             const active = () => info.run.openPacks && cntlr.current() === controller;
             try {
-                events.showLoader();
+                if (!quiet) events.showLoader();
                 if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.unassigned.notice"));
                 repositories.Store.setDirty();
                 await readSbcInventoryResponse(services.Store.getPacks(PurchasePackType.ALL, true, true), signal, "owned packs");
@@ -20210,8 +20562,10 @@
                 info.run.openPacks = false;
                 autoPackJob = null;
                 repositories.Store.setDirty();
-                events.hideLoader();
-                events.showAutoPackSummary(report);
+                if (!quiet) {
+                    events.hideLoader();
+                    events.showAutoPackSummary(report);
+                }
             }
             return report;
         };

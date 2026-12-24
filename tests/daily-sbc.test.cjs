@@ -1,0 +1,78 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname, "..", "fsugg.js"), "utf8");
+
+function block(start, end) {
+    const from = source.indexOf(start), to = source.indexOf(end, from);
+    assert.ok(from > 0 && to > from, `anchor not found: ${start}`);
+    return source.slice(from, to);
+}
+
+test("all daily SBC messages exist in three languages", () => {
+    const keys = [
+        "daily.tab", "daily.btn", "daily.bar.todo", "daily.bar.done",
+        "daily.panel.title", "daily.panel.order", "daily.goldopt",
+        "daily.step.build", "daily.step.submit", "daily.step.pack",
+        "daily.summary", "daily.stop.inventory", "daily.stop.load",
+        "daily.stop.save", "daily.stop.submit", "daily.stop.closed",
+        "daily.stop.nopack", "daily.none",
+    ];
+    for (const key of keys) {
+        const match = source.match(new RegExp(`"${key.replace(/\./g, "\\.")}": \\[([^\\n]+)\\]`));
+        assert.ok(match, key);
+        assert.equal(vm.runInNewContext(`[${match[1]}]`).length, 3, key);
+    }
+});
+
+test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
+    assert.match(source, /new UTSBCCategoryDTO\(\s*997,/);
+    assert.match(source, /events\.dailySets\(\)/);
+    const populate = block("        UTSBCHubView.prototype.populateTiles =", "        //SBC子任务列表展示");
+    assert.match(populate, /events\.dailyBar\(this, t\)/);
+});
+
+test("daily runner sorts bronze before silver before gold and opens gold packs only when opted in", () => {
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    assert.match(runner, /events\.dailyTier/);
+    assert.match(runner, /bronze\|铜|銅/);
+    assert.match(runner, /silver\|银|銀/);
+    assert.match(runner, /gold\|金/);
+    // gold pack (tier 2) stays closed unless openGold is checked
+    assert.match(runner, /tier < 2 \|\| openGold/);
+    // each opened pack is counted against the inventory report
+    assert.match(runner, /sum\.packs/);
+    assert.match(runner, /sum\.opened/);
+    assert.match(runner, /sum\.used/);
+});
+
+test("daily runner reuses inventory solving and never buys concepts from the market", () => {
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    assert.match(runner, /events\.sbcInventorySearch/);
+    assert.match(runner, /events\.readSbcClub/);
+    assert.doesNotMatch(runner, /buyCore|listingCache|fsuBuy|searchAuction|buyNow/);
+});
+
+test("daily chain opens reward packs through the quiet pack pipeline without per-pack summary popups", () => {
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    assert.match(runner, /openPacks\([^\n]*\{ quiet: true \}/);
+    const openPacks = block("        events.openPacks = async", "        //** 25.21 批量开包");
+    assert.match(openPacks, /const quiet = !!opts\.quiet/);
+    assert.match(openPacks, /if \(!quiet\)/);
+});
+
+test("daily tier classifier returns the right bucket for names", () => {
+    const runner = block("        events.dailyTier =", "        events.dailyAwardPack =");
+    const f = vm.runInNewContext(
+        `(function () {
+            ${runner.replace(/^\s*events\.dailyTier =/, "const dailyTier =")}
+            return { bronze: dailyTier({ name: "Bronze Upgrade" }), silver: dailyTier({ name: "Silver Upgrade" }), gold: dailyTier({ name: "Gold Upgrade" }) };
+        })()`,
+    );
+    assert.equal(f.bronze, 0);
+    assert.equal(f.silver, 1);
+    assert.equal(f.gold, 2);
+});
