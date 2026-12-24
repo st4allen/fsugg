@@ -58,6 +58,14 @@ test("daily runner passes a plain string (not a key-array) to changeLoadingText"
     assert.doesNotMatch(runner, /changeLoadingText\([^\n]*\[\s*`/);
 });
 
+test("daily runner reloads the latest challenge instance for every rep, not once up front", () => {
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    assert.match(runner, /const reloadChallenge = async/);
+    assert.match(runner, /await reloadChallenge\(\)/);
+    // requestChallengesForSet lives inside the per-reload helper, reused each rep
+    assert.match(runner, /requestChallengesForSet\(set\)/);
+});
+
 test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
     assert.match(source, /new UTSBCCategoryDTO\(\s*997,/);
     assert.match(source, /events\.dailySets\(\)/);
