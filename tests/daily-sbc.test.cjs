@@ -73,6 +73,37 @@ test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
     assert.match(populate, /events\.dailyBar\(this, e\)/);
 });
 
+test("daily SBC feature is behind a settings toggle that defaults to off", () => {
+    // 注册到 SBC 设置分组
+    const setfieldStart = source.indexOf("setfield: {");
+    const open = source.indexOf("{", setfieldStart);
+    let depth = 0, i = open;
+    for (; i < source.length; i++) {
+        const c = source[i];
+        if (c === "{") depth++;
+        if (c === "}") { depth--; if (depth === 0) break; }
+    }
+    const setfield = vm.runInNewContext(`(${source.slice(open, i + 1)})`);
+    assert.ok(setfield.sbc.includes("daily"));
+
+    // 默认关闭：仅当用户显式存过 true 才开启
+    const init = block("set.init = function () {", "set.save = function");
+    assert.match(init, /sbcDailyOn = b\.hasOwnProperty\("sbc_daily"\) && b\["sbc_daily"\] === true/);
+    assert.match(init, /b\["sbc_daily"\] = sbcDailyOn/);
+
+    // 横条渲染、一键运行、每日分类三处门控
+    const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
+    assert.match(bar, /if \(!info\.set\.sbc_daily\)/);
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    assert.match(runner, /if \(!info\.set\.sbc_daily\) return/);
+    assert.match(source, /info\.set\.sbc_daily && !_\.some\(original, \{ id: 997 \}\)/);
+
+    // 三语文案齐全
+    const loc = parseLocalization();
+    assert.ok(Array.isArray(loc["set.sbc.daily"]));
+    assert.equal(loc["set.sbc.daily"].length, 3);
+});
+
 test("daily bar only shows in the daily tab and anchors below the navigation row", () => {
     const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
     // 列表全部属于每日 SBC 才显示，不允许只要混入一条就显示

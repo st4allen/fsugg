@@ -9,5 +9,3 @@ FSUGG 是个人维护的开源项目，不以盈利为目的，插件本身完�
 | 支付宝 | 微信 |
 | --- | --- |
 | ![支付宝赞赏码](./alipay-qr.png) | ![微信赞赏码](./wechat-qr.jpg) |
-
-> 赞赏纯属自愿，金额不限。请在力所能及的范围内进行；如有疑问可以先到 [Issues](https://github.com/st4allen/fsugg/issues) 反馈。
