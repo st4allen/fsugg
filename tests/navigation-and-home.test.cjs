@@ -124,6 +124,9 @@ test("feedback modal holds report / suggest / PR; support modal holds social / s
     assert.match(source, /github\.com\/st4allen\/fsugg\/blob\/main\/docs\/misc\/sponsor\.md/);
     // 报告错误里的一键复制日志复用公共方法，静默模式由弹窗内反馈结果
     assert.match(modal, /events\.copyLogs\(true\)/);
+    // 卡片/行/按钮统一 border-box，避免手机端 width:100% 叠加 padding/border 撑出右侧
+    assert.match(source, /box-sizing:border-box;display:flex;align-items:center/);
+    assert.match(modal, /box-sizing:border-box;width:100%;height:36px/);
 
     const keys = [
         "support.section.feedback", "support.section.social",

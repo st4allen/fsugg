@@ -9327,7 +9327,7 @@
                 "position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,12,20,.72);font-family:UltimateTeamCondensed,ui-sans-serif,system-ui,sans-serif;";
             const card = events.createElementWithConfig("div", { className: "fsu-support-card" });
             card.style.cssText =
-                "width:min(420px,92vw);background:linear-gradient(160deg,#1d2834 0%,#141c26 100%);border:1px solid rgba(232,194,115,.28);border-radius:16px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.55);color:#f0f4f8;";
+                "box-sizing:border-box;width:min(420px,92vw);background:linear-gradient(160deg,#1d2834 0%,#141c26 100%);border:1px solid rgba(232,194,115,.28);border-radius:16px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.55);color:#f0f4f8;";
             const head = events.createElementWithConfig("div", {
                 style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" },
             });
@@ -9360,7 +9360,7 @@
         };
 
         const rowCss =
-            "display:flex;align-items:center;gap:13px;width:100%;margin-top:12px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
+            "box-sizing:border-box;display:flex;align-items:center;gap:13px;width:100%;margin-top:12px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
         const sectionTitle = (card, key) => {
             const el = events.createElementWithConfig("div", {
                 textContent: fy(key),
@@ -9411,11 +9411,11 @@
             }));
             reportHead.appendChild(reportDot);
             reportHead.appendChild(reportText);
-            const actions = events.createElementWithConfig("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } });
+            const actions = events.createElementWithConfig("div", { style: { boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "10px", width: "100%" } });
             const mkAction = (labelKey) => {
                 const btn = events.createElementWithConfig("button", { textContent: fy(labelKey) });
                 btn.style.cssText =
-                    "width:100%;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
+                    "box-sizing:border-box;width:100%;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
                 return btn;
             };
             const copyBtn = mkAction("support.copyLog");
