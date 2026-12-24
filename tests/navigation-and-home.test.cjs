@@ -71,7 +71,7 @@ test("uninitialized SBC panes report failure without calling native getView on n
 });
 
 test("home keeps configuration, one project entry and the support modal without duplicate entries", () => {
-    const tiles = [], links = [], nativeCalls = [], waits = [], supportCalls = [];
+    const tiles = [], links = [], nativeCalls = [], waits = [], feedbackCalls = [], supportCalls = [];
     function Home() {}
     function Settings() {}
     const view = new Home();
@@ -89,6 +89,7 @@ test("home keeps configuration, one project entry and the support modal without 
                 tiles.push(tile); return tile;
             },
             waitForClickShieldToHide: (callback) => waits.push(callback),
+            openFeedbackModal: () => feedbackCalls.push({}),
             openSupportModal: () => supportCalls.push({}),
         },
         console: { log() {}, warn() {} },
@@ -101,21 +102,28 @@ test("home keeps configuration, one project entry and the support modal without 
     assert.match(source, /"tile\.projecttext": \["欢迎报告问题，贡献想法和代码。",/);
     assert.match(source, /"tile\.tutorialtitle": \["支持FSUGG",/);
     tiles.forEach(({ click }) => click());
-    assert.deepEqual(links.map(([url]) => url), ["https://github.com/st4allen/fsugg"]);
+    assert.deepEqual(links.map(([url]) => url), []);
+    assert.equal(feedbackCalls.length, 1);
     assert.equal(supportCalls.length, 1);
     assert.equal(waits.length, 1, "Initial data loading remains; only the manual reload tile is removed");
 });
 
-test("support modal groups feedback / PR / social / sponsor and reuses log copy", () => {
-    const modal = block("events.openSupportModal = () => {", "//26.04 默契球员读取");
+test("feedback modal holds report / suggest / PR; support modal holds social / sponsor and reuses log copy", () => {
+    const modal = block("events.openFeedbackModal = () => {", "//26.04 默契球员读取");
+    assert.match(modal, /events\.openFeedbackModal = \(\) =>/);
+    assert.match(modal, /events\.openSupportModal = \(\) =>/);
     // 反馈与贡献：Issues 报告、Issues 建议、PR 链接
-    assert.match(modal, /https:\/\/github\.com\/st4allen\/fsugg\/issues/);
-    assert.match(modal, /https:\/\/github\.com\/st4allen\/fsugg\/pulls/);
-    // 抖音新链接、赞赏文档地址
-    assert.match(modal, /https:\/\/v\.douyin\.com\/lhZ2aZ0g2PE\//);
-    assert.match(modal, /docs\/misc\/sponsor\.md/);
-    // 报告错误里的一键复制日志复用公共方法
-    assert.match(modal, /events\.copyLogs\(\)/);
+    assert.match(modal, /SUPPORT_LINKS\.ISSUES/);
+    assert.match(modal, /SUPPORT_LINKS\.PULLS/);
+    assert.match(source, /https:\/\/github\.com\/st4allen\/fsugg\/issues/);
+    assert.match(source, /https:\/\/github\.com\/st4allen\/fsugg\/pulls/);
+    // 抖音新链接、赞赏文档地址（GitHub 预览）
+    assert.match(modal, /SUPPORT_LINKS\.DOUYIN/);
+    assert.match(modal, /SUPPORT_LINKS\.SPONSOR/);
+    assert.match(source, /https:\/\/v\.douyin\.com\/lhZ2aZ0g2PE\//);
+    assert.match(source, /github\.com\/st4allen\/fsugg\/blob\/main\/docs\/misc\/sponsor\.md/);
+    // 报告错误里的一键复制日志复用公共方法，静默模式由弹窗内反馈结果
+    assert.match(modal, /events\.copyLogs\(true\)/);
 
     const keys = [
         "support.section.feedback", "support.section.social",
