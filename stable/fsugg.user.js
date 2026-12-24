@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.8
+// @version      27.0.9
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.8";
+        const FSU_VERSION = "27.0.9";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -761,7 +761,8 @@
             };
         };
         //27.0.7 球员加载失败常驻提示：复用加载进度那条原生通知的样式与位置（桌面右上角 / 手机左下角），
-        //        内嵌「重新加载球员」按钮，自带 ✕ 关闭，关闭后不影响其他功能
+        //        文案沿用库存预加载未完成的错误提示，下方挂一个普通样式的「重新加载球员」按钮；
+        //        常驻不自动消失，点原生关闭区或按钮关闭，关闭后不影响其他功能
         let rosterFailNotice = null;
         let rosterFailShown = 0;
         events.closeRosterFailNotice = () => {
@@ -769,7 +770,7 @@
             rosterFailNotice.close();
             rosterFailNotice = null;
         };
-        events.createRosterFailNotice = (detail) => {
+        events.createRosterFailNotice = () => {
             if (rosterFailNotice) return rosterFailNotice;
             if (rosterFailShown >= 2) {
                 LOG.info("ui", "失败提示已达本会话上限，仅保留日志");
@@ -784,85 +785,62 @@
                 });
                 return null;
             }
+            const message = fy("notice.ldataerror");
             const view = new UTNotificationView(
-                new UINotificationDTO(
-                    fy("roster.loadfail.title"),
-                    UINotificationType.NEGATIVE,
-                ),
+                new UINotificationDTO(message, UINotificationType.NEGATIVE),
             );
             view.init();
             const root = view.getRootElement();
             root.classList.add("fsu-loading-notice", "fsu-roster-fail-notice");
             root.style.position = "relative";
-            root.style.paddingRight = "26px";
             root.style.maxWidth = isPhone() ? "86vw" : "320px";
+            root.style.pointerEvents = "auto";
             const content = root.querySelector("p");
-            if (content) content.textContent = fy("roster.loadfail.title");
-            // 保持常驻，不走原生通知的自动消失计时
+            if (content) content.textContent = message;
+
+            // 保持常驻：覆盖原生 display，不挂自动消失计时
             view.display = () => {
                 view.state = UTNotificationView.UIStates.SHOWN;
             };
 
-            //27.0.8 简化：保留失败信息，只放一个「重新加载球员」按钮；点击同时绑定 pointerup 和 click，
-            //        并显式打开 pointer-events，避免被通知层的穿透设置吃掉点击
-            root.style.pointerEvents = "auto";
-            const bindTap = (el, fn) => {
-                const handler = (ev) => {
-                    if (ev && ev.stopPropagation) ev.stopPropagation();
-                    fn();
-                };
-                el.addEventListener("pointerup", handler);
-                el.addEventListener("click", handler);
-            };
+            // 消息与按钮纵向排列在一列里
+            const body = document.createElement("div");
+            body.style.cssText =
+                "flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;";
+            if (content) {
+                root.appendChild(body);
+                body.appendChild(content);
+                content.style.flex = "1";
+                content.style.width = "auto";
+                content.style.paddingRight = "0";
+            }
 
-            const detailEl = document.createElement("div");
-            detailEl.style.cssText =
-                "font-size:12px;line-height:1.45;opacity:.8;margin-top:4px;word-break:break-word;";
-            detailEl.textContent = detail || fy("roster.loadfail.detail");
+            // 按钮沿用插件配置页的普通原生按钮样式，不用金色高亮
+            const retryBtn = events.createButton(
+                new UTStandardButtonControl(),
+                fy("roster.loadfail.retry"),
+                async () => {
+                    LOG.info("ui", "用户点击「重新加载球员」");
+                    events.closeRosterFailNotice();
+                    void events.reloadPlayers(true);
+                },
+                "call-to-action",
+            );
+            retryBtn.__root.style.pointerEvents = "auto";
+            retryBtn.__root.style.alignSelf = "flex-start";
+            (content ? body : root).appendChild(retryBtn.__root);
 
-            const retryBtn = document.createElement("button");
-            retryBtn.type = "button";
-            retryBtn.textContent = fy("roster.loadfail.retry");
-            retryBtn.style.cssText = [
-                "display:block",
-                "width:100%",
-                "box-sizing:border-box",
-                "margin-top:8px",
-                "padding:7px 10px",
-                "border-radius:16px",
-                "border:1px solid #e8c273",
-                "background:#e8c273",
-                "color:#1b1d22",
-                "font-size:13px",
-                "font-weight:700",
-                "cursor:pointer",
-                "pointer-events:auto",
-            ].join(";");
-            bindTap(retryBtn, () => {
-                LOG.info("ui", "用户点击「重新加载球员」");
-                events.closeRosterFailNotice();
-                events.reloadPlayers(true);
-            });
-
-            const closeBtn = document.createElement("button");
-            closeBtn.type = "button";
-            closeBtn.textContent = "✕";
-            closeBtn.setAttribute("aria-label", "close");
-            closeBtn.style.cssText =
-                "position:absolute;top:4px;right:4px;width:22px;height:22px;line-height:20px;text-align:center;border-radius:11px;border:none;background:rgba(0,0,0,.25);color:#d8dbe2;opacity:.8;cursor:pointer;font-size:12px;pointer-events:auto;";
-            bindTap(closeBtn, () => {
-                LOG.info("ui", "用户关闭了失败提示");
-                events.closeRosterFailNotice();
-            });
-
-            root.appendChild(detailEl);
-            root.appendChild(retryBtn);
-            root.appendChild(closeBtn);
             layer.addSubview(view, layer.getRootElement());
             layer.layoutSubviews();
 
             let closed = false;
             rosterFailShown++;
+            // 原生点按关闭时同步清空引用，避免残留实例挡住后续提示
+            const origRemove = view.remove.bind(view);
+            view.remove = () => {
+                origRemove();
+                rosterFailNotice = null;
+            };
             rosterFailNotice = {
                 close() {
                     if (closed) return;
@@ -1752,6 +1730,11 @@
                 "有新版本的FSUGG插件可更新",
                 "A new FSUGG version is available",
             ],
+            "top.badgeLabel": [
+                "FSUGG 已启用",
+                "FSUGG 已啟用",
+                "FSUGG enabled",
+            ],
             "notice.upgradefailed": [
                 "查询新版本失败",
                 "查詢新版本失敗",
@@ -1899,6 +1882,8 @@
                 "Please change the criteria or flip the page to view",
             ],
             "set.title": ["FSUGG设置", "FSUGG設定", "FSUGG Settings"],
+            "set.version": ["当前版本：v%1", "目前版本：v%1", "Current version: v%1"],
+            "set.reloadplayers": ["重载球员", "重載球員", "Reload players"],
             "set.card.title": [
                 "球员卡信息",
                 "球員卡資訊",
@@ -2174,8 +2159,15 @@
             ],
             "tile.projecttitle": ["一起改进", "一起改進", "Improve together"],
             "tile.projecttext": ["欢迎报告问题，贡献想法和代码。", "歡迎回報問題、貢獻程式碼、改進功能。", "Welcome bug reports, code contributions and feature improvements."],
-            "tile.tutorialtitle": ["使用教程", "使用教學", "Tutorial"],
-            "tile.tutorialtext": ["查看FSUGG视频教程 ", "查看FSUGG影片教學", "Learn how to use FSUGG with video tutorials."],
+            "tile.tutorialtitle": ["支持FSUGG", "支持FSUGG", "Support FSUGG"],
+            "tile.tutorialtext": ["查看教程、关注账号或赞赏作者", "查看教程、關注帳號或贊賞作者", "Tutorials, social links, and donations"],
+            "support.title": ["支持 FSUGG", "支持 FSUGG", "Support FSUGG"],
+            "support.bilibili": ["B站视频教程", "B站影片教學", "Bilibili tutorial"],
+            "support.bilibiliDesc": ["跟着视频了解 FSUGG 用法", "跟著影片了解 FSUGG 用法", "Learn FSUGG with video tutorials"],
+            "support.douyin": ["抖音账号", "抖音帳號", "Douyin"],
+            "support.douyinDesc": ["关注最新动态与更新", "關注最新動態與更新", "Follow the latest updates"],
+            "support.sponsor": ["赞赏作者", "讚賞作者", "Sponsor author"],
+            "support.sponsorDesc": ["前往 GitHub 仓库支持开源", "前往 GitHub 倉庫支持開源", "Support the open-source project on GitHub"],
             "notice.viewnotready": ["页面尚未准备好，请返回后重试。", "頁面尚未準備好，請返回後重試。", "The page is not ready. Go back and try again."],
             "set.sbc.cback": [
                 "假想球员购买自动分配",
@@ -4230,7 +4222,6 @@
                 const loadedText = version
                     ? ["notice.succeededVersion", version]
                     : "notice.succeeded";
-                events.notice(loadedText, 0);
                 let psBtn = events.createElementWithConfig("div", {
                     textContent: fy(loadedText),
                     style: {
@@ -4372,6 +4363,7 @@
         //24.15 界面添加显示
         UTGameFlowNavigationController.prototype.didPush = function (e) {
             call.view.push.call(this, e);
+            events.ensureHeaderBadge();
             //24.15 SBC阵容界面隐藏头部SBC快捷入口
             if (
                 info.douagain.hasOwnProperty("SBCListHtml") &&
@@ -9244,6 +9236,148 @@
             return t;
         };
 
+        //27.0.9 支持 FSUGG 弹窗：教程 / 账号 / 赞赏作者
+        events.openSupportModal = () => {
+            const old = document.getElementById("fsugg-support-modal");
+            if (old) old.remove();
+
+            const entries = [
+                {
+                    key: "bilibili",
+                    url: "https://space.bilibili.com/278129481",
+                    color: "#fb7299",
+                },
+                {
+                    key: "douyin",
+                    url: "https://www.douyin.com",
+                    color: "#25f4ee",
+                },
+                {
+                    key: "sponsor",
+                    url: "https://github.com/st4allen/fsugg",
+                    color: "#e8c273",
+                },
+            ];
+
+            const backdrop = events.createElementWithConfig("div", {
+                id: "fsugg-support-modal",
+            });
+            backdrop.style.cssText =
+                "position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,12,20,.72);font-family:UltimateTeamCondensed,ui-sans-serif,system-ui,sans-serif;";
+
+            const card = events.createElementWithConfig("div", {
+                className: "fsu-support-card",
+            });
+            card.style.cssText =
+                "width:min(420px,92vw);background:linear-gradient(160deg,#1d2834 0%,#141c26 100%);border:1px solid rgba(232,194,115,.28);border-radius:16px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.55);color:#f0f4f8;";
+
+            const head = events.createElementWithConfig("div", {
+                style: {
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                },
+            });
+            const title = events.createElementWithConfig("div", {
+                textContent: fy("support.title"),
+                style: {
+                    fontWeight: 700,
+                    fontSize: "17px",
+                    color: "#e8c273",
+                    letterSpacing: ".4px",
+                },
+            });
+            const close = events.createElementWithConfig("button", {
+                textContent: "×",
+                style: {
+                    flex: "0 0 auto",
+                    width: "30px",
+                    height: "30px",
+                    lineHeight: "1",
+                    border: "1px solid rgba(255,255,255,.12)",
+                    borderRadius: "8px",
+                    background: "rgba(255,255,255,.06)",
+                    color: "#c9d4de",
+                    fontSize: "18px",
+                    cursor: "pointer",
+                },
+            });
+            head.appendChild(title);
+            head.appendChild(close);
+            card.appendChild(head);
+
+            entries.forEach((entry) => {
+                const row = events.createElementWithConfig("button", {
+                    className: "fsu-support-row",
+                });
+                row.style.cssText =
+                    "display:flex;align-items:center;gap:13px;width:100%;margin-top:14px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
+                const dot = events.createElementWithConfig("span", {
+                    style: {
+                        width: "10px",
+                        height: "10px",
+                        borderRadius: "50%",
+                        background: entry.color,
+                        flex: "0 0 auto",
+                    },
+                });
+                const text = events.createElementWithConfig("span", {
+                    style: { flex: "1", minWidth: "0" },
+                });
+                const t1 = events.createElementWithConfig("span", {
+                    textContent: fy(`support.${entry.key}`),
+                    style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                });
+                const t2 = events.createElementWithConfig("span", {
+                    textContent: fy(`support.${entry.key}Desc`),
+                    style: {
+                        display: "block",
+                        marginTop: "3px",
+                        fontSize: "12px",
+                        color: "#9fb0c0",
+                    },
+                });
+                text.appendChild(t1);
+                text.appendChild(t2);
+                const arrow = events.createElementWithConfig("span", {
+                    textContent: "›",
+                    style: {
+                        color: "#8fa1b3",
+                        fontSize: "18px",
+                        flex: "0 0 auto",
+                    },
+                });
+                row.appendChild(dot);
+                row.appendChild(text);
+                row.appendChild(arrow);
+                row.addEventListener("click", () => {
+                    GM_openInTab(entry.url, {
+                        active: true,
+                        insert: true,
+                        setParent: true,
+                    });
+                });
+                card.appendChild(row);
+            });
+
+            backdrop.appendChild(card);
+            document.body.appendChild(backdrop);
+
+            const onKey = (e) => {
+                if (e.key === "Escape") closeModal();
+            };
+            const closeModal = () => {
+                document.removeEventListener("keydown", onKey);
+                backdrop.remove();
+            };
+            close.addEventListener("click", closeModal);
+            backdrop.addEventListener("click", (e) => {
+                if (e.target === backdrop) closeModal();
+            });
+            document.addEventListener("keydown", onKey);
+        };
+
         //26.04 默契球员读取
         events.getChemistryPlayers = (controller, targetChemistry) => {
             const players = _.map(controller.squad.getFieldPlayers(), (i) => {
@@ -9793,7 +9927,7 @@
                 this._fsuTutorial = events.createTile(
                     fy("tile.tutorialtitle"),
                     fy("tile.tutorialtext"),
-                    () => GM_openInTab("https://space.bilibili.com/278129481", { active: true, insert: true, setParent: true }),
+                    () => events.openSupportModal(),
                 );
                 this._fsuProject.__root.after(this._fsuTutorial.__root);
 
@@ -9937,14 +10071,10 @@
                     platform: info.base.platform,
                     apiPlatform: info.apiPlatform,
                 });
-                events.notice("notice.ldataerror", 2);
-                //27.0.7 等原生提示消失后再弹常驻提示，避免两个提示叠在一起
-                const failedStep = step;
+                //27.0.9 常驻失败提示自带错误文案与重载按钮，不再单独弹一次性通知
                 setTimeout(() => {
                     if (info.base.state) return;
-                    events.createRosterFailNotice(
-                        `${fy("roster.loadfail.detail")} · ${failedStep}`,
-                    );
+                    events.createRosterFailNotice();
                 }, 1800);
             }).finally(() => {
                 preload.progress?.close();
@@ -10771,6 +10901,9 @@
         GM_addStyle(`
             #NotificationLayer .Notification.fsu-loading-notice { box-sizing: border-box; max-width: min(24rem, calc(100vw - 2rem)); }
             #NotificationLayer .Notification.fsu-loading-notice p { white-space: pre-line; overflow-wrap: anywhere; }
+            #NotificationLayer .Notification.fsu-roster-fail-notice { align-items: center; }
+            #NotificationLayer .Notification.fsu-roster-fail-notice p { margin-top: 0; }
+            #NotificationLayer .Notification.fsu-roster-fail-notice .btn-standard { max-width: 12rem; }
         `);
         GM_addStyle(`
             button.currency.call-to-action.fsu-challengefastbtn.fsu-quick-sbc-button {
@@ -11360,6 +11493,84 @@
         };
 
         //配置页面创建
+        events.createVersionLine = () => {
+            const version =
+                (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION;
+            const line = document.createElement("div");
+            line.className = "fsu-version sort-filter-container";
+            line.textContent = fy(["set.version", version]);
+            line.style.cssText =
+                "font-size:.85rem;line-height:1.4;color:#d0d0d0;opacity:.85;";
+            return line;
+        };
+
+        //顶部 FC27 品牌条旁的版本徽标：外层壳层持久存在，切换视图不重建
+        events.ensureHeaderBadge = () => {
+            const header = document.querySelector(".fc-header-view");
+            if (!header) return;
+            const old = document.getElementById("fsugg-version-badge");
+            if (old) old.remove();
+            const version =
+                (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION;
+            const badge = events.createElementWithConfig("div", {
+                id: "fsugg-version-badge",
+                className: "fsu-version-badge",
+                style: {
+                    color: "#36b84b",
+                    fontSize: "14px",
+                    lineHeight: "48px",
+                    float: "left",
+                    marginLeft: "16px",
+                    whiteSpace: "nowrap",
+                    pointerEvents: "none",
+                },
+            });
+            badge.appendChild(
+                events.createElementWithConfig("span", {
+                    className: "fsu-version-badge-label",
+                    textContent: fy("top.badgeLabel"),
+                }),
+            );
+            badge.appendChild(
+                events.createElementWithConfig("span", {
+                    className: "fsu-version-badge-ver",
+                    textContent: `v${version}`,
+                }),
+            );
+            const brand = header.querySelector("a.fc");
+            header.insertBefore(badge, brand ? brand.nextSibling : null);
+        };
+        GM_addStyle(`
+            .fsu-version-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+            .fsu-version-row .fsu-version { flex: 1; min-width: 0; }
+            .fsu-version-row .btn-standard.mini { flex: 0 0 auto; }
+            .fsu-version-badge .fsu-version-badge-ver { margin-left: 8px; }
+            .fsu-version-badge .fsu-version-badge-ver::before { content: "("; }
+            .fsu-version-badge .fsu-version-badge-ver::after { content: ")"; }
+            .phone .fc-header-view { display: flex; align-items: center; }
+            .phone .fc-header-view > a.eaSports { margin-left: auto; }
+            .phone .fsu-version-badge {
+                white-space: normal !important;
+                line-height: 1.25 !important;
+                float: none !important;
+                display: flex !important;
+                flex-direction: column;
+                justify-content: center;
+                align-self: center;
+                gap: 2px;
+                margin-left: 10px !important;
+                font-size: 12px !important;
+                max-width: 38%;
+            }
+            .phone .fsu-version-badge .fsu-version-badge-label { font-weight: 500; }
+            .phone .fsu-version-badge .fsu-version-badge-ver {
+                margin-left: 0;
+                font-size: 11px;
+                opacity: .85;
+            }
+            .phone .fsu-version-badge .fsu-version-badge-ver::before,
+            .phone .fsu-version-badge .fsu-version-badge-ver::after { content: none; }
+        `);
 
         const fsuSV = function (t) {
             EAView.call(this);
@@ -11378,6 +11589,21 @@
                 this.__content.classList.add("ut-content");
                 let i = document.createElement("div");
                 i.classList.add("ut-pinned-list");
+
+                const versionRow = events.createElementWithConfig("div", {
+                    className: "fsu-version-row",
+                });
+                versionRow.appendChild(events.createVersionLine());
+                const reloadBtn = events.createButton(
+                    new UTStandardButtonControl(),
+                    fy("set.reloadplayers"),
+                    async () => {
+                        void events.reloadPlayers(true);
+                    },
+                    "call-to-action mini",
+                );
+                versionRow.appendChild(reloadBtn.__root);
+                i.appendChild(versionRow);
 
                 let ics = document.createElement("div");
                 ics.classList.add("sort-filter-container");
@@ -11629,9 +11855,17 @@
                     this.syncFilterStyle();
                     this.render();
                 });
-                chip.__root.style.marginRight = "6px";
-                this._filterBtns[key] = chip.__root;
-                filterBar.appendChild(chip.__root);
+                const chipRoot = chip.__root;
+                chipRoot.style.marginRight = "6px";
+                chipRoot.style.color = "#d6dee7";
+                chipRoot.style.background = "rgba(255,255,255,.07)";
+                chipRoot.style.borderRadius = "6px";
+                chipRoot.style.padding = "5px 12px";
+                chipRoot.style.fontSize = "12px";
+                chipRoot.style.fontWeight = "500";
+                chipRoot.style.cursor = "pointer";
+                this._filterBtns[key] = chipRoot;
+                filterBar.appendChild(chipRoot);
             });
 
             const list = document.createElement("div");
@@ -11660,7 +11894,11 @@
                 const active = key === this._filter;
                 const el = this._filterBtns[key];
                 if (!el) return;
-                el.style.opacity = active ? "1" : "0.55";
+                el.style.opacity = "1";
+                el.style.color = active ? "#ffffff" : "#aeb9c4";
+                el.style.background = active
+                    ? "rgba(54,184,75,.22)"
+                    : "rgba(255,255,255,.07)";
                 el.style.outline = active ? "2px solid #e8c273" : "none";
             });
         };
@@ -22518,6 +22756,11 @@
         unsafeWindow.events = events;
         unsafeWindow.fy = fy;
         unsafeWindow.GM_addStyle = GM_addStyle;
+
+        //顶部徽标所属壳层晚于脚本启动渲染，延迟补齐；导航切换时由 didPush 再断言
+        [500, 1500, 3000].forEach((delay) =>
+            setTimeout(() => events.ensureHeaderBadge(), delay),
+        );
     }
 
     function futgg() {
