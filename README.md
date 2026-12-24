@@ -47,6 +47,7 @@
 | [如何发布](./docs/release-guide.md) | Pages 一次性设置、版本、标签、上线检查与回滚 |
 | [Cloudflare 镜像](./docs/cloudflare-pages-guide.md) | 同版本产物上传及更新源边界 |
 | [开发与接手指南](./docs/development-guide.md) | 架构、源码定位、调试经验与 AI 接手 |
+| [赞赏支持](./docs/misc/sponsor.md) | 非营利开源项目的自愿赞赏说明与赞赏码 |
 
 ## 参与贡献
 

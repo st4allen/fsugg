@@ -105,3 +105,30 @@ test("home keeps configuration, one project entry and the support modal without 
     assert.equal(supportCalls.length, 1);
     assert.equal(waits.length, 1, "Initial data loading remains; only the manual reload tile is removed");
 });
+
+test("support modal groups feedback / PR / social / sponsor and reuses log copy", () => {
+    const modal = block("events.openSupportModal = () => {", "//26.04 默契球员读取");
+    // 反馈与贡献：Issues 报告、Issues 建议、PR 链接
+    assert.match(modal, /https:\/\/github\.com\/st4allen\/fsugg\/issues/);
+    assert.match(modal, /https:\/\/github\.com\/st4allen\/fsugg\/pulls/);
+    // 抖音新链接、赞赏文档地址
+    assert.match(modal, /https:\/\/v\.douyin\.com\/lhZ2aZ0g2PE\//);
+    assert.match(modal, /docs\/misc\/sponsor\.md/);
+    // 报告错误里的一键复制日志复用公共方法
+    assert.match(modal, /events\.copyLogs\(\)/);
+
+    const keys = [
+        "support.section.feedback", "support.section.social",
+        "support.report", "support.reportDesc", "support.copyLog", "support.issue",
+        "support.suggest", "support.suggestDesc", "support.pr", "support.prDesc",
+        "support.sponsor", "support.sponsorDesc",
+    ];
+    for (const key of keys) {
+        const esc = key.replace(/\./g, "\\.");
+        const m = source.match(new RegExp(`"${esc}": \\[`));
+        assert.ok(m, `missing localization key ${key}`);
+        const line = source.slice(m.index, source.indexOf("]", m.index) + 1);
+        const arr = JSON.parse(line.slice(line.indexOf("["), line.indexOf("]") + 1));
+        assert.equal(arr.length, 3, `${key} needs 3 languages`);
+    }
+});

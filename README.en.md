@@ -49,6 +49,7 @@ The detailed guides are currently maintained in Chinese; code identifiers and co
 | [How to release](./docs/release-guide.md) | Pages setup, versions, tags, verification and rollback |
 | [Cloudflare mirror](./docs/cloudflare-pages-guide.md) | Same-version deployment and update-source boundaries |
 | [Development handoff](./docs/development-guide.md) | Architecture, debugging lessons and AI onboarding |
+| [Sponsor](./docs/misc/sponsor.md) | Optional donations for this non-commercial open-source project |
 
 ## Contributing
 
