@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.27
+// @version      27.0.10-beta.28
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.27";
+        const FSU_VERSION = "27.0.10-beta.28";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -19018,6 +19018,29 @@
                 const award = events.dailyAwardPack(set);
                 LOG.info("sbc", "每日 SBC 开始一档", { id: set.id, name: set.name, tier, left, openGold });
                 let stop = "";
+                // 每一轮都从服务端拉最新挑战实例：REFRESH SBC 提交成功后服务端会刷新挑战，
+                // 复用循环开始前缓存的旧 challenge 对象会变 stale，后续 saveChallenge 会返回 404。
+                const reloadChallenge = async () => {
+                    let challenges = [];
+                    let reqStatus = "";
+                    const req = await dailyObs(services.SBC.requestChallengesForSet(set));
+                    challenges = (req && req.data && req.data.challenges) || [];
+                    reqStatus = String(req.status || "");
+                    if (!challenges.length) {
+                        try {
+                            challenges = Array.from(set.getChallenges ? set.getChallenges() : []);
+                        } catch (e) {
+                            LOG.debug("sbc", "读取缓存挑战列表失败", { err: String(e) });
+                        }
+                    }
+                    if (!challenges.length) return { err: reqStatus || "list" };
+                    const ch = challenges[0];
+                    if (!ch.squad) {
+                        const lc = await dailyObs(services.SBC.loadChallenge(ch));
+                        if (!lc.success || !ch.squad) return { err: String(lc.status || "load") };
+                    }
+                    return { ch };
+                };
                 for (let rep = 0; rep < left && !stop; rep++) {
                     if (signal.aborted) { stop = fy("daily.stop.closed"); break; }
                     try {
@@ -19026,30 +19049,13 @@
                             events.changeLoadingText(step, `${set.name} #${rep + 1}`);
                         };
                         status("daily.step.list");
-                        let challenges = [];
-                        try {
-                            challenges = Array.from(set.getChallenges ? set.getChallenges() : []);
-                        } catch (e) {
-                            LOG.debug("sbc", "读取缓存挑战列表失败", { err: String(e) });
+                        const got = await reloadChallenge();
+                        if (!got.ch) {
+                            stop = fy(["daily.stop.load", String(got.err)]);
+                            LOG.warn("sbc", "每日 SBC 读取挑战失败", { set: set.id, rep: rep + 1, err: got.err });
+                            break;
                         }
-                        if (!challenges.length) {
-                            const req = await dailyObs(services.SBC.requestChallengesForSet(set));
-                            challenges = (req && req.data && req.data.challenges) || [];
-                            if (!challenges.length) {
-                                stop = fy(["daily.stop.load", String(req.status || "list")]);
-                                LOG.warn("sbc", "每日 SBC 读不到挑战", { set: set.id, status: req.status });
-                                break;
-                            }
-                        }
-                        const challenge = challenges[0];
-                        if (!challenge.squad) {
-                            const lc = await dailyObs(services.SBC.loadChallenge(challenge));
-                            if (!lc.success || !challenge.squad) {
-                                stop = fy(["daily.stop.load", String(lc.status || "load")]);
-                                LOG.warn("sbc", "每日 SBC 加载挑战失败", { set: set.id, status: lc.status });
-                                break;
-                            }
-                        }
+                        const challenge = got.ch;
                         status("daily.step.build");
                         const excluded = events.getSbcExcludedPlayers(events.getLockInventory(inventory.concat(storage)));
                         const owned = events.getItemBy(
