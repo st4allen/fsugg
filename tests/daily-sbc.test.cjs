@@ -19,7 +19,8 @@ test("all daily SBC messages exist in three languages", () => {
         "daily.step.build", "daily.step.submit", "daily.step.pack",
         "daily.summary", "daily.stop.inventory", "daily.stop.load",
         "daily.stop.save", "daily.stop.submit", "daily.stop.closed",
-        "daily.stop.nopack", "daily.none",
+        "daily.stop.nopack", "daily.none", "daily.bar.running",
+        "daily.step.inventory", "daily.step.list",
     ];
     for (const key of keys) {
         const match = source.match(new RegExp(`"${key.replace(/\./g, "\\.")}": \\[([^\\n]+)\\]`));
@@ -32,7 +33,7 @@ test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
     assert.match(source, /new UTSBCCategoryDTO\(\s*997,/);
     assert.match(source, /events\.dailySets\(\)/);
     const populate = block("        UTSBCHubView.prototype.populateTiles =", "        //SBC子任务列表展示");
-    assert.match(populate, /events\.dailyBar\(this, t\)/);
+    assert.match(populate, /events\.dailyBar\(this, e\)/);
 });
 
 test("daily runner sorts bronze before silver before gold and opens gold packs only when opted in", () => {
@@ -54,6 +55,13 @@ test("daily runner reuses inventory solving and never buys concepts from the mar
     assert.match(runner, /events\.sbcInventorySearch/);
     assert.match(runner, /events\.readSbcClub/);
     assert.doesNotMatch(runner, /buyCore|listingCache|fsuBuy|searchAuction|buyNow/);
+});
+
+test("detection only matches daily-keyword refresh sets, not generic upgrades", () => {
+    const sets = block("        events.dailySets =", "        events.dailyStatus =");
+    assert.match(sets, /dailyKeyword = \/每日\|daily\|每天\/i/);
+    assert.match(sets, /dailyKeyword && tier !== 3/);
+    assert.doesNotMatch(sets, /升级|升級|upgrade/);
 });
 
 test("daily chain opens reward packs through the quiet pack pipeline without per-pack summary popups", () => {
