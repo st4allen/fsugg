@@ -38,16 +38,45 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           gh release list --limit 100 --json tagName > "$RUNNER_TEMP/fsugg-releases.json"
-          if node --input-type=module -e \
+          if node --input-type=module -e 
             'import fs from "node:fs"; const releases = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/fsugg-releases.json", "utf8")); process.exit(releases.some(r => r.tagName === process.env.RELEASE_TAG) ? 0 : 1);'
           then
-            gh release upload "$RELEASE_TAG" \
+            gh release upload "$RELEASE_TAG" 
               dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS --clobber
           else
-            gh release create "$RELEASE_TAG" \
-              dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS \
+            gh release create "$RELEASE_TAG" 
+              dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS 
               --verify-tag --title "FSUGG $RELEASE_TAG" --generate-notes
           fi
+      # jsDelivr serves committed repo files, not release assets: mirror the stable
+      # build onto the `cdn` branch under stable/ for the CDN install/update channel.
+      - name: Publish stable to jsDelivr cdn branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          clone="https://x-access-token:${GH_TOKEN}@github.com/st4allen/fsugg.git"
+          rm -rf cdn-tree
+          if git ls-remote --heads "$clone" cdn | grep -q cdn; then
+            git clone --depth 1 -b cdn "$clone" cdn-tree
+          else
+            git clone --depth 1 "$clone" cdn-tree
+            git -C cdn-tree checkout --orphan cdn
+            git -C cdn-tree rm -rf .
+          fi
+          mkdir -p cdn-tree/stable
+          cp dist/fsugg.user.js dist/fsugg.meta.js cdn-tree/stable/
+          git -C cdn-tree config user.name "github-actions[bot]"
+          git -C cdn-tree config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C cdn-tree add stable
+          git -C cdn-tree commit -m "publish stable ${SOURCE_SHA:0:7}" || echo "nothing to commit"
+          git -C cdn-tree push origin cdn
+      - name: Purge jsDelivr stable cache
+        run: |
+          for f in fsugg.user.js fsugg.meta.js; do
+            curl -fsS "https://purge.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/${f}" || true
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

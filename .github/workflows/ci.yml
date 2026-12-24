@@ -27,7 +27,7 @@ jobs:
 
   # Beta channel: every push to main publishes a prerelease build to the fixed
   # "beta" release assets. Stable users never see it because their installed
-  # copy still points @updateURL at the Pages meta file.
+  # copy points @updateURL at the CDN stable meta file.
   beta:
     name: Beta build
     needs: validate
@@ -73,8 +73,37 @@ jobs:
       # Pages serves one atomic artifact. Mirror the currently live stable root
       # so this deploy never pushes main-only WIP to stable users; the beta
       # install copy lives under beta/ and is served with a JS MIME that TM
-      # recognizes. The script's @updateURL/@downloadURL still point at the
-      # release asset (TM updates over an internal fetch, not navigation).
+      # recognizes. The script's @updateURL/@downloadURL point at the jsDelivr
+      # CDN beta channel; the release asset is only a fallback.
+      # jsDelivr only serves files committed to the repo tree (not release assets),
+      # so mirror the beta build onto the `cdn` branch under beta/ for the CDN channel.
+      - name: Publish beta to jsDelivr cdn branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          clone="https://x-access-token:${GH_TOKEN}@github.com/st4allen/fsugg.git"
+          rm -rf cdn-tree
+          if git ls-remote --heads "$clone" cdn | grep -q cdn; then
+            git clone --depth 1 -b cdn "$clone" cdn-tree
+          else
+            git clone --depth 1 "$clone" cdn-tree
+            git -C cdn-tree checkout --orphan cdn
+            git -C cdn-tree rm -rf .
+          fi
+          mkdir -p cdn-tree/beta
+          cp dist-beta/fsugg.user.js dist-beta/fsugg.meta.js cdn-tree/beta/
+          git -C cdn-tree config user.name "github-actions[bot]"
+          git -C cdn-tree config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C cdn-tree add beta
+          git -C cdn-tree commit -m "publish beta ${SOURCE_SHA:0:7}" || echo "nothing to commit"
+          git -C cdn-tree push origin cdn
+      - name: Purge jsDelivr beta cache
+        run: |
+          for f in fsugg.user.js fsugg.meta.js; do
+            curl -fsS "https://purge.jsdelivr.net/gh/st4allen/fsugg@cdn/beta/${f}" || true
+          done
       - name: Assemble Pages mirror (stable root untouched, beta/ install copy)
         run: |
           set -euo pipefail
