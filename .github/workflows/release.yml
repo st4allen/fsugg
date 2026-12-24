@@ -38,14 +38,12 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           gh release list --limit 100 --json tagName > "$RUNNER_TEMP/fsugg-releases.json"
-          if node --input-type=module -e 
-            'import fs from "node:fs"; const releases = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/fsugg-releases.json", "utf8")); process.exit(releases.some(r => r.tagName === process.env.RELEASE_TAG) ? 0 : 1);'
-          then
-            gh release upload "$RELEASE_TAG" 
+          if grep -q "\"tagName\": \"$RELEASE_TAG\"" "$RUNNER_TEMP/fsugg-releases.json"; then
+            gh release upload "$RELEASE_TAG" \
               dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS --clobber
           else
-            gh release create "$RELEASE_TAG" 
-              dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS 
+            gh release create "$RELEASE_TAG" \
+              dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS \
               --verify-tag --title "FSUGG $RELEASE_TAG" --generate-notes
           fi
       # jsDelivr serves committed repo files, not release assets: mirror the stable
