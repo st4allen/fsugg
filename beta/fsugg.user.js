@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.30
-// @description  FSUGG - FSU Community Edition with FC27 Support
+// @version      27.0.10-beta.31
+// @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
 // @copyright    Modified and maintained by st4allen（主打心平气和）, 2026
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.30";
+        const FSU_VERSION = "27.0.10-beta.31";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -728,6 +728,33 @@
             },
         };
         events.log = LOG;
+        // 一键复制日志：日志页与「支持 FSUGG」弹窗共用同一套导出/剪贴板逻辑
+        const copyLogsFallback = (text, done, fail) => {
+            try {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                const ok = document.execCommand("copy");
+                document.body.removeChild(ta);
+                if (ok) done();
+                else fail();
+            } catch (error) {
+                fail();
+            }
+        };
+        events.copyLogs = () => {
+            const text = LOG.export();
+            const done = () => events.notice("log.copied", 0);
+            const fail = () => events.notice("log.copyfail", 2);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(() => copyLogsFallback(text, done, fail));
+            } else {
+                copyLogsFallback(text, done, fail);
+            }
+        };
         LOG.info("boot", "日志系统已启动", { version: FSU_VERSION, max: LOG_MAX });
         events.createLoadingProgress = () => {
             const layer = getAppMain()._UINotificationLayer.getView();
@@ -2186,12 +2213,22 @@
             "tile.tutorialtitle": ["支持FSUGG", "支持FSUGG", "Support FSUGG"],
             "tile.tutorialtext": ["查看教程、关注账号或赞赏作者", "查看教程、關注帳號或贊賞作者", "Tutorials, social links, and donations"],
             "support.title": ["支持 FSUGG", "支持 FSUGG", "Support FSUGG"],
-            "support.bilibili": ["B站视频教程", "B站影片教學", "Bilibili tutorial"],
-            "support.bilibiliDesc": ["跟着视频了解 FSUGG 用法", "跟著影片了解 FSUGG 用法", "Learn FSUGG with video tutorials"],
-            "support.douyin": ["抖音账号", "抖音帳號", "Douyin"],
-            "support.douyinDesc": ["关注最新动态与更新", "關注最新動態與更新", "Follow the latest updates"],
+            "support.section.feedback": ["反馈与贡献", "回饋與貢獻", "Feedback & Contribute"],
+            "support.section.social": ["关注账号", "關注帳號", "Follow"],
+            "support.report": ["报告错误", "回報錯誤", "Report a bug"],
+            "support.reportDesc": ["先复制日志，再到 Issues 附上复现步骤", "先複製日誌，再到 Issues 附上重現步驟", "Copy the log, then open an issue with steps to reproduce"],
+            "support.copyLog": ["一键复制日志", "一鍵複製日誌", "Copy log"],
+            "support.issue": ["去 Issues 反馈", "去 Issues 回饋", "Open an issue"],
+            "support.suggest": ["功能建议", "功能建議", "Feature request"],
+            "support.suggestDesc": ["想到新功能或改进，欢迎到 Issues 提议", "想到新功能或改進，歡迎到 Issues 提議", "Suggest a feature or improvement on Issues"],
+            "support.pr": ["提交 PR", "提交 PR", "Send a pull request"],
+            "support.prDesc": ["修复兼容、补充测试或翻译，直接贡献代码", "修復兼容、補充測試或翻譯，直接貢獻代碼", "Fix bugs, add tests or translations, and send code"],
+            "support.bilibili": ["B站", "B站", "Bilibili"],
+            "support.bilibiliDesc": ["关注 UP 主，订阅插件更新", "關注 UP 主，訂閱插件更新", "Follow for plugin updates"],
+            "support.douyin": ["抖音", "抖音", "Douyin"],
+            "support.douyinDesc": ["关注 UP 主，订阅插件更新", "關注 UP 主，訂閱插件更新", "Follow for plugin updates"],
             "support.sponsor": ["赞赏作者", "讚賞作者", "Sponsor author"],
-            "support.sponsorDesc": ["前往 GitHub 仓库支持开源", "前往 GitHub 倉庫支持開源", "Support the open-source project on GitHub"],
+            "support.sponsorDesc": ["自愿赞赏，支持项目维护", "自願讚賞，支持項目維護", "Optional sponsor to support maintenance"],
             "notice.viewnotready": ["页面尚未准备好，请返回后重试。", "頁面尚未準備好，請返回後重試。", "The page is not ready. Go back and try again."],
             "set.sbc.cback": [
                 "假想球员购买自动分配",
@@ -9256,28 +9293,17 @@
             return t;
         };
 
-        //27.0.9 支持 FSUGG 弹窗：教程 / 账号 / 赞赏作者
+        //27.0.10 支持 FSUGG 弹窗：报告错误 / 功能建议 / 提交 PR / 关注账号 / 赞赏
         events.openSupportModal = () => {
             const old = document.getElementById("fsugg-support-modal");
             if (old) old.remove();
 
-            const entries = [
-                {
-                    key: "bilibili",
-                    url: "https://space.bilibili.com/278129481",
-                    color: "#fb7299",
-                },
-                {
-                    key: "douyin",
-                    url: "https://www.douyin.com",
-                    color: "#25f4ee",
-                },
-                {
-                    key: "sponsor",
-                    url: "https://github.com/st4allen/fsugg",
-                    color: "#e8c273",
-                },
-            ];
+            const ISSUES = "https://github.com/st4allen/fsugg/issues";
+            const PULLS = "https://github.com/st4allen/fsugg/pulls";
+            const SPONSOR =
+                "https://cdn.jsdelivr.net/gh/st4allen/fsugg@main/docs/misc/sponsor.md";
+            const openUrl = (url) =>
+                GM_openInTab(url, { active: true, insert: true, setParent: true });
 
             const backdrop = events.createElementWithConfig("div", {
                 id: "fsugg-support-modal",
@@ -9327,59 +9353,162 @@
             head.appendChild(close);
             card.appendChild(head);
 
-            entries.forEach((entry) => {
+            const rowCss =
+                "display:flex;align-items:center;gap:13px;width:100%;margin-top:12px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
+            const sectionTitle = (key) =>
+                events.createElementWithConfig("div", {
+                    textContent: fy(key),
+                    style: {
+                        marginTop: "16px",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "#8fa1b3",
+                        letterSpacing: ".5px",
+                    },
+                });
+            const linkRow = (labelKey, descKey, url, color) => {
                 const row = events.createElementWithConfig("button", {
                     className: "fsu-support-row",
                 });
-                row.style.cssText =
-                    "display:flex;align-items:center;gap:13px;width:100%;margin-top:14px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
+                row.style.cssText = rowCss;
                 const dot = events.createElementWithConfig("span", {
                     style: {
                         width: "10px",
                         height: "10px",
                         borderRadius: "50%",
-                        background: entry.color,
+                        background: color,
                         flex: "0 0 auto",
                     },
                 });
                 const text = events.createElementWithConfig("span", {
                     style: { flex: "1", minWidth: "0" },
                 });
-                const t1 = events.createElementWithConfig("span", {
-                    textContent: fy(`support.${entry.key}`),
-                    style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                text.appendChild(
+                    events.createElementWithConfig("span", {
+                        textContent: fy(labelKey),
+                        style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                    }),
+                );
+                text.appendChild(
+                    events.createElementWithConfig("span", {
+                        textContent: fy(descKey),
+                        style: {
+                            display: "block",
+                            marginTop: "3px",
+                            fontSize: "12px",
+                            color: "#9fb0c0",
+                        },
+                    }),
+                );
+                const arrow = events.createElementWithConfig("span", {
+                    textContent: "›",
+                    style: { color: "#8fa1b3", fontSize: "18px", flex: "0 0 auto" },
                 });
-                const t2 = events.createElementWithConfig("span", {
-                    textContent: fy(`support.${entry.key}Desc`),
+                row.appendChild(dot);
+                row.appendChild(text);
+                row.appendChild(arrow);
+                row.addEventListener("click", () => openUrl(url));
+                return row;
+            };
+
+            // 一、反馈与贡献
+            card.appendChild(sectionTitle("support.section.feedback"));
+
+            const report = events.createElementWithConfig("div", {
+                className: "fsu-support-row",
+            });
+            report.style.cssText = rowCss + "flex-direction:column;align-items:stretch;gap:10px;";
+            const reportHead = events.createElementWithConfig("div", {
+                style: { display: "flex", alignItems: "center", gap: "13px" },
+            });
+            const reportDot = events.createElementWithConfig("span", {
+                style: {
+                    width: "10px",
+                    height: "10px",
+                    borderRadius: "50%",
+                    background: "#d31332",
+                    flex: "0 0 auto",
+                },
+            });
+            const reportText = events.createElementWithConfig("span", {
+                style: { flex: "1", minWidth: "0" },
+            });
+            reportText.appendChild(
+                events.createElementWithConfig("span", {
+                    textContent: fy("support.report"),
+                    style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                }),
+            );
+            reportText.appendChild(
+                events.createElementWithConfig("span", {
+                    textContent: fy("support.reportDesc"),
                     style: {
                         display: "block",
                         marginTop: "3px",
                         fontSize: "12px",
                         color: "#9fb0c0",
                     },
-                });
-                text.appendChild(t1);
-                text.appendChild(t2);
-                const arrow = events.createElementWithConfig("span", {
-                    textContent: "›",
-                    style: {
-                        color: "#8fa1b3",
-                        fontSize: "18px",
-                        flex: "0 0 auto",
-                    },
-                });
-                row.appendChild(dot);
-                row.appendChild(text);
-                row.appendChild(arrow);
-                row.addEventListener("click", () => {
-                    GM_openInTab(entry.url, {
-                        active: true,
-                        insert: true,
-                        setParent: true,
-                    });
-                });
-                card.appendChild(row);
+                }),
+            );
+            reportHead.appendChild(reportDot);
+            reportHead.appendChild(reportText);
+            const actions = events.createElementWithConfig("div", {
+                style: { display: "flex", gap: "10px" },
             });
+            const mkAction = (labelKey, onClick) => {
+                const btn = events.createElementWithConfig("button", {
+                    textContent: fy(labelKey),
+                });
+                btn.style.cssText =
+                    "flex:1;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
+                btn.addEventListener("click", onClick);
+                return btn;
+            };
+            actions.appendChild(mkAction("support.copyLog", () => events.copyLogs()));
+            actions.appendChild(mkAction("support.issue", () => openUrl(ISSUES)));
+            report.appendChild(reportHead);
+            report.appendChild(actions);
+            card.appendChild(report);
+
+            card.appendChild(linkRow("support.suggest", "support.suggestDesc", ISSUES, "#78a6ff"));
+            card.appendChild(linkRow("support.pr", "support.prDesc", PULLS, "#36b84b"));
+
+            // 二、关注账号（B站 / 抖音并列）
+            card.appendChild(sectionTitle("support.section.social"));
+            const social = events.createElementWithConfig("div", {
+                style: { display: "flex", gap: "12px", marginTop: "12px" },
+            });
+            const socialCard = (labelKey, descKey, url) => {
+                const cardBtn = events.createElementWithConfig("button", {
+                    className: "fsu-support-row",
+                });
+                cardBtn.style.cssText = rowCss + "flex:1;flex-direction:column;align-items:flex-start;gap:3px;";
+                cardBtn.appendChild(
+                    events.createElementWithConfig("span", {
+                        textContent: fy(labelKey),
+                        style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                    }),
+                );
+                cardBtn.appendChild(
+                    events.createElementWithConfig("span", {
+                        textContent: fy(descKey),
+                        style: {
+                            display: "block",
+                            marginTop: "3px",
+                            fontSize: "12px",
+                            color: "#9fb0c0",
+                        },
+                    }),
+                );
+                cardBtn.addEventListener("click", () => openUrl(url));
+                return cardBtn;
+            };
+            social.appendChild(socialCard("support.bilibili", "support.bilibiliDesc", "https://space.bilibili.com/278129481"));
+            social.appendChild(socialCard("support.douyin", "support.douyinDesc", "https://v.douyin.com/lhZ2aZ0g2PE/"));
+            card.appendChild(social);
+
+            // 三、赞赏
+            card.appendChild(linkRow("support.sponsor", "support.sponsorDesc", SPONSOR, "#e8c273"));
 
             backdrop.appendChild(card);
             document.body.appendChild(backdrop);
