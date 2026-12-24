@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.32
+// @version      27.0.10-beta.33
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -198,6 +198,7 @@
                     "conceptbuy",
                     "meetsreq",
                     "headentrance",
+                    "daily",
                 ],
                 info: [
                     "obj",
@@ -617,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.32";
+        const FSU_VERSION = "27.0.10-beta.33";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -1954,6 +1955,11 @@
                 "Fill with Duplicate Players",
             ],
             "set.sbc.records": ["选项记录", "選項記錄", "Option Records"],
+            "set.sbc.daily": [
+                "每日金银铜一键完成",
+                "每日金銀銅一鍵完成",
+                "Daily Bronze/Silver/Gold Auto-Complete",
+            ],
             "set.sbc.input": [
                 "信息输入检索",
                 "資訊輸入檢索",
@@ -7232,7 +7238,7 @@
                 this.categoriesIterator.add(fastNav, 2);
                 original = this.categoriesIterator.values();
             }
-            if (!_.some(original, { id: 997 })) {
+            if (info.set.sbc_daily && !_.some(original, { id: 997 })) {
                 const dailyIds = events.dailySets().map((s) => s.id);
                 if (dailyIds.length) {
                     const dailyNav = new UTSBCCategoryDTO(
@@ -9405,11 +9411,11 @@
             }));
             reportHead.appendChild(reportDot);
             reportHead.appendChild(reportText);
-            const actions = events.createElementWithConfig("div", { style: { display: "flex", gap: "10px" } });
+            const actions = events.createElementWithConfig("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } });
             const mkAction = (labelKey) => {
                 const btn = events.createElementWithConfig("button", { textContent: fy(labelKey) });
                 btn.style.cssText =
-                    "flex:1;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
+                    "width:100%;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
                 return btn;
             };
             const copyBtn = mkAction("support.copyLog");
@@ -12056,6 +12062,8 @@
             if (!b.hasOwnProperty("card_style")) {
                 b["card_style"] = 2;
             }
+            // 每日金银铜一键完成默认关闭：仅当用户显式存过 true 才开启
+            const sbcDailyOn = b.hasOwnProperty("sbc_daily") && b["sbc_daily"] === true;
             for (let n in info.setfield) {
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;
@@ -12064,6 +12072,7 @@
                     }
                 }
             }
+            b["sbc_daily"] = sbcDailyOn;
             if (!b.hasOwnProperty("shield_league")) {
                 b["shield_league"] = [13, 2012];
             }
@@ -18874,6 +18883,12 @@
         };
         events.dailyBar = (view, displayed) => {
             try {
+                if (!info.set.sbc_daily) {
+                    const off = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
+                    if (off) off.remove();
+                    view._fsuDailyBar = null;
+                    return;
+                }
                 const daily = events.dailySets();
                 const dailyIds = new Set(daily.map((s) => s.id));
                 // 仅在「每日」分区才显示：当前列表非空且全部属于每日 SBC。
@@ -18955,6 +18970,7 @@
             gPopupClickShield.setActivePopup(popup);
         };
         events.dailyRun = () => {
+            if (!info.set.sbc_daily) return;
             if (dailyJob) { events.notice("openpack.busy", 2); return; }
             const sets = _.sortBy(
                 events.dailySets().filter((s) => events.dailyLeft(s) > 0),
