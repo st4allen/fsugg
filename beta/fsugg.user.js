@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.26
+// @version      27.0.10-beta.27
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.26";
+        const FSU_VERSION = "27.0.10-beta.27";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -2026,6 +2026,7 @@
             "daily.stop.submit": ["提交失败：%1", "提交失敗：%1", "submit failed: %1"],
             "daily.stop.closed": ["面板已关闭，已停下", "面板已關閉，已停下", "panel closed, stopped"],
             "daily.stop.nopack": ["未找到对应奖励包", "未找到對應獎勵包", "reward pack not found"],
+            "daily.stop.error": ["执行异常，已停下（详见日志）", "執行異常，已停下（詳見日誌）", "unexpected error, stopped (see logs)"],
             "daily.none": ["没有可做的每日 SBC", "沒有可做的每日 SBC", "No daily SBC available"],
             "daily.bar.running": ["进行中：%1（第 %2/%3 次）· %4", "進行中：%1（第 %2/%3 次）· %4", "Running: %1 (rep %2/%3) · %4"],
             "daily.step.inventory": ["读取库存", "讀取庫存", "reading inventory"],
@@ -19022,7 +19023,7 @@
                     try {
                         const status = (step) => {
                             events.dailyStatus(fy(["daily.bar.running", set.name, rep + 1, left, fy(step)]));
-                            events.changeLoadingText(step, [`${set.name} #${rep + 1}`]);
+                            events.changeLoadingText(step, `${set.name} #${rep + 1}`);
                         };
                         status("daily.step.list");
                         let challenges = [];
@@ -19142,8 +19143,8 @@
                         }
                         await events.wait(2.5, 3.5);
                     } catch (err) {
-                        stop = fy(["daily.stop.load", String(err && err.message || err)]);
-                        LOG.error("sbc", "每日 SBC 单次执行异常", { set: set.id, name: set.name, err: String(err && err.stack || err) });
+                        stop = fy("daily.stop.error");
+                        LOG.error("sbc", "每日 SBC 单次执行异常", { set: set.id, name: set.name, message: String(err && err.message || err), stack: String(err && err.stack || err) });
                         break;
                     }
                 }
