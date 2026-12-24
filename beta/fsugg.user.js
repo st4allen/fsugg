@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.29
+// @version      27.0.10-beta.30
 // @description  FSUGG - FSU Community Edition with FC27 Support
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.29";
+        const FSU_VERSION = "27.0.10-beta.30";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -18895,15 +18895,17 @@
                 btn.setInteractionState(todo.length > 0);
                 bar.appendChild(text);
                 bar.appendChild(btn.getRootElement());
-                // 锚定到分类导航（tab 行）下方，而不是视图最顶部
+                // 锚定到分类标签行（`.ea-filter-bar-item-view` chips）下方，即卡片列表之前。
+                // 不要用类名里含 navigation 的选择器兜底：会误命中业务导航栏，把横条挤到列表末尾。
                 const root = view.getRootElement?.() || view;
-                let navigation = view._navigation?.getRootElement?.() || null;
-                if (!navigation && root && typeof root.querySelector === "function") {
-                    navigation =
-                        root.querySelector(".fsu-navsbc, [class*='navigation'], [class*='Navigation']") || null;
+                let tabRow = null;
+                if (root && typeof root.querySelector === "function") {
+                    const chip = root.querySelector(".ea-filter-bar-item-view");
+                    if (chip) tabRow = chip.parentElement || chip;
                 }
-                if (navigation && navigation.parentNode && typeof navigation.parentNode.insertBefore === "function") {
-                    navigation.parentNode.insertBefore(bar, navigation.nextSibling);
+                if (!tabRow) tabRow = view._navigation?.getRootElement?.() || null;
+                if (tabRow && tabRow.parentNode && typeof tabRow.parentNode.insertBefore === "function") {
+                    tabRow.parentNode.insertBefore(bar, tabRow.nextSibling);
                 } else if (root && typeof root.appendChild === "function") {
                     root.appendChild(bar);
                 }
