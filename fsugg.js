@@ -18895,15 +18895,17 @@
                 btn.setInteractionState(todo.length > 0);
                 bar.appendChild(text);
                 bar.appendChild(btn.getRootElement());
-                // 锚定到分类导航（tab 行）下方，而不是视图最顶部
+                // 锚定到分类标签行（`.ea-filter-bar-item-view` chips）下方，即卡片列表之前。
+                // 不要用类名里含 navigation 的选择器兜底：会误命中业务导航栏，把横条挤到列表末尾。
                 const root = view.getRootElement?.() || view;
-                let navigation = view._navigation?.getRootElement?.() || null;
-                if (!navigation && root && typeof root.querySelector === "function") {
-                    navigation =
-                        root.querySelector(".fsu-navsbc, [class*='navigation'], [class*='Navigation']") || null;
+                let tabRow = null;
+                if (root && typeof root.querySelector === "function") {
+                    const chip = root.querySelector(".ea-filter-bar-item-view");
+                    if (chip) tabRow = chip.parentElement || chip;
                 }
-                if (navigation && navigation.parentNode && typeof navigation.parentNode.insertBefore === "function") {
-                    navigation.parentNode.insertBefore(bar, navigation.nextSibling);
+                if (!tabRow) tabRow = view._navigation?.getRootElement?.() || null;
+                if (tabRow && tabRow.parentNode && typeof tabRow.parentNode.insertBefore === "function") {
+                    tabRow.parentNode.insertBefore(bar, tabRow.nextSibling);
                 } else if (root && typeof root.appendChild === "function") {
                     root.appendChild(bar);
                 }

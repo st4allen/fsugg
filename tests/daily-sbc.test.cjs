@@ -78,8 +78,11 @@ test("daily bar only shows in the daily tab and anchors below the navigation row
     // 列表全部属于每日 SBC 才显示，不允许只要混入一条就显示
     assert.match(bar, /displayed\.every\(/);
     assert.doesNotMatch(bar, /displayed\.some\(/);
-    // 插在导航行之后，而不是视图最前
-    assert.match(bar, /navigation\.nextSibling/);
+    // 锚定到分类标签行（chips）之后、卡片列表之前
+    assert.match(bar, /ea-filter-bar-item-view/);
+    assert.match(bar, /tabRow\.nextSibling/);
+    // 不能用含 navigation 的类名兜底，否则会误命中业务导航栏、把横条挤到列表末尾
+    assert.doesNotMatch(bar, /class\*=['"]navigation/);
 });
 
 test("daily runner sorts bronze before silver before gold and opens gold packs only when opted in", () => {
