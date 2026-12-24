@@ -2,7 +2,7 @@
 
 A community-maintained **EA SPORTS FC 27 Web App userscript**, based on FSU. Adds SBC, transfer, evolution and pack-interface enhancements through Tampermonkey.
 
-[简体中文](./README.md) · [Install](https://st4allen.github.io/fsugg/fsugg.user.js) · [Changelog](./CHANGELOG.md) · [Releases](https://github.com/st4allen/fsugg/releases) · [Issues](https://github.com/st4allen/fsugg/issues)
+[简体中文](./README.md) · [Install](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js) · [Changelog](./CHANGELOG.md) · [Releases](https://github.com/st4allen/fsugg/releases) · [Issues](https://github.com/st4allen/fsugg/issues)
 
 [![CI](https://github.com/st4allen/fsugg/actions/workflows/ci.yml/badge.svg)](https://github.com/st4allen/fsugg/actions/workflows/ci.yml)
 
@@ -18,12 +18,12 @@ A community-maintained **EA SPORTS FC 27 Web App userscript**, based on FSU. Add
 ## Quick install
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) and follow its instructions to enable userscripts.
-2. Disable other FSU variants. Open **[Install FSUGG](https://st4allen.github.io/fsugg/fsugg.user.js)**, review the name, publisher and permissions, then confirm.
+2. Disable other FSU variants. Open **[Install FSUGG](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js)**, review the name, publisher and permissions, then confirm.
 3. Reload the [EA Web App](https://www.ea.com/ea-sports-fc/ultimate-team/web-app/) and check the loading notification and configuration.
 
-> The link becomes available after the first successful Pages deployment. If unavailable, download the installer from [GitHub Releases](https://github.com/st4allen/fsugg/releases). Old FSU settings do not migrate automatically: retain backups and recheck locks/exclusions.
+> The install link is served over the jsDelivr CDN and becomes available after the first stable release syncs to the `cdn` branch. If unavailable, download the installer from [GitHub Releases](https://github.com/st4allen/fsugg/releases); the Pages site is a fallback mirror. Old FSU settings do not migrate automatically: retain backups and recheck locks/exclusions.
 
-See the [installation guide](./docs/installation-guide.md) for migration and troubleshooting. Tampermonkey checks [update metadata](https://st4allen.github.io/fsugg/fsugg.meta.js). Only release tags deploy to Pages; merging a PR does not immediately update installed scripts.
+See the [installation guide](./docs/installation-guide.md) for migration and troubleshooting. Tampermonkey checks [update metadata](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js). Only release tags sync to the CDN stable channel; merging a PR does not immediately update installed scripts.
 
 ## Status and risks
 

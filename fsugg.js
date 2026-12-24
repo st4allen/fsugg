@@ -34,8 +34,8 @@
 // @connect      pages.dev
 // @license      MIT
 // @run-at       document-end
-// @downloadURL  https://st4allen.github.io/fsugg/fsugg.user.js
-// @updateURL    https://st4allen.github.io/fsugg/fsugg.meta.js
+// @downloadURL  https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js
+// @updateURL    https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js
 // ==/UserScript==
 
 (function () {

@@ -91,9 +91,9 @@ test("versions use season.major.minor consistently for development and stable re
     assert.match(newerMajor.stderr, /newer stable release/);
 });
 
-test("beta channel changes only version and update routing, and ships from the prerelease asset", (t) => {
+test("beta channel changes only version and update routing, and ships from the jsDelivr beta channel", (t) => {
     const f = fixture(t);
-    const base = "https://github.com/st4allen/fsugg/releases/download/beta";
+    const base = "https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/beta";
     const [season, major, minor] = version.split(".").map(Number);
     const betaVersion = `${season}.${major}.${minor + 1}-beta.7`;
     const result = f.build({ CHANNEL: "beta", BETA_VERSION: betaVersion });
@@ -168,7 +168,7 @@ test("publishing rejects wrong identity, upstream update routing and inconsisten
     const f = fixture(t);
     for (const invalid of [
         source.replace("// @name         FSUGG", "// @name         FSU"),
-        source.replace("https://st4allen.github.io/fsugg/fsugg.meta.js", "https://update.greasyfork.org/old.meta.js"),
+        source.replace("https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js", "https://update.greasyfork.org/old.meta.js"),
         `${source}\n// data["updateURL"]`,
     ]) {
         f.write("fsugg.js", invalid);
@@ -183,15 +183,15 @@ test("publishing rejects wrong identity, upstream update routing and inconsisten
 
 test("FUT.to configuration is absent and cannot influence script update routing", () => {
     assert.doesNotMatch(source, /api\.fut\.to|@connect\s+fut\.to|data\["updateURL"\]/);
-    assert.match(source, /^\/\/ @updateURL\s+https:\/\/st4allen\.github\.io\/fsugg\/fsugg\.meta\.js$/m);
+    assert.match(source, /^\/\/ @updateURL\s+https:\/\/cdn\.jsdelivr\.net\/gh\/st4allen\/fsugg@cdn\/stable\/fsugg\.meta\.js$/m);
 });
 
 test("README and site installation URLs agree with the userscript metadata", () => {
     for (const filename of ["README.md", "README.en.md"]) {
         const text = fs.readFileSync(path.join(root, filename), "utf8");
         for (const url of [
-            "https://st4allen.github.io/fsugg/fsugg.user.js",
-            "https://st4allen.github.io/fsugg/fsugg.meta.js",
+            "https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js",
+            "https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js",
             "https://github.com/st4allen/fsugg/issues",
         ]) assert.ok(text.includes(url), `${filename} missing ${url}`);
         for (const match of text.matchAll(/\]\(\.\/([^#)]+)(?:#[^)]*)?\)/g)) {

@@ -18,7 +18,7 @@
 
 当前安装页使用相对的 `./fsugg.user.js` 安装链接，因此 Cloudflare 页面上的安装按钮也会从 Cloudflare 下载。
 
-但脚本头的 `@updateURL`／`@downloadURL` 固定指向 **GitHub Pages**：即使从 Cloudflare 安装，后续自动更新仍走 GitHub。镜像不自动实现“GitHub 不可用时也能更新”。
+但脚本头的 `@updateURL`／`@downloadURL` 固定指向 **jsDelivr CDN**（`cdn` 分支 stable/ 通道）：即使从 Cloudflare 安装，后续自动更新仍走 CDN。静态镜像不自动实现“CDN 不可用时也能更新”。
 
 静态镜像也不会托管原脚本的价格、配置或球员数据 API。详见[第三方服务](./installation-guide.md#第三方服务与隐私)。
 

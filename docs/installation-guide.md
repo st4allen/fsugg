@@ -6,11 +6,11 @@
 
 1. 安装 [Tampermonkey](https://www.tampermonkey.net/)，按其浏览器说明允许用户脚本运行。
 2. 如使用过 FSU／FSUGG，先备份配置和锁定球员数据，再禁用其他 FSU 变体；不要同时运行。
-3. 点击[完整脚本安装链接](https://st4allen.github.io/fsugg/fsugg.user.js)，确认名称为 **FSUGG**、发布者为 st4allen／FSUGG contributors，并检查权限。
+3. 点击[完整脚本安装链接](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js)，确认名称为 **FSUGG**、发布者为 st4allen／FSUGG contributors，并检查权限。
 4. 在 Tampermonkey 安装确认页确认安装；链接不会未经确认安装。
 5. 打开或刷新 [EA Web App](https://www.ea.com/ea-sports-fc/ultimate-team/web-app/)，检查加载提示与“插件配置”，确认锁卡、排除规则后再操作球员。
 
-安装链接在首次 Pages 部署成功后才可用。不可用时，从 [GitHub Releases](https://github.com/st4allen/fsugg/releases) 获取已发布版本的 `fsugg.user.js` 附件。GitHub、Pages 和第三方服务的网络可达性不保证。
+安装链接走 jsDelivr CDN，首次正式发布并同步到 `cdn` 分支后才可用。不可用时，从 [GitHub Releases](https://github.com/st4allen/fsugg/releases) 获取已发布版本的 `fsugg.user.js` 附件，Pages 站点为备用镜像。GitHub、CDN、Pages 和第三方服务的网络可达性不保证。
 
 ## 旧版本迁移
 
@@ -23,17 +23,17 @@
 
 | 用途 | 地址 |
 |---|---|
-| 完整安装脚本／`@downloadURL` | <https://st4allen.github.io/fsugg/fsugg.user.js> |
-| 版本元数据／`@updateURL` | <https://st4allen.github.io/fsugg/fsugg.meta.js> |
+| 完整安装脚本／`@downloadURL` | <https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js> |
+| 版本元数据／`@updateURL` | <https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js> |
 | 发布记录 | <https://github.com/st4allen/fsugg/releases> |
 
-Tampermonkey 按自身设置检查元数据，发现更高版本后获取完整脚本。也可在扩展中手动“检查更新”；不是上线后立即更新所有用户。
+Tampermonkey 按自身设置检查元数据，发现更高版本后获取完整脚本。也可在扩展中手动“检查更新”；CDN 分支缓存最长约 12 小时，不是上线后立即更新所有用户。
 
-只有正式标签发布会部署到 Pages，合并 PR 不会立即更新用户脚本。不再使用原作者的 Greasy Fork 更新源，也不接受第三方业务配置中的脚本更新地址。
+只有正式标签发布会同步到 CDN 正式通道，合并 PR 不会立即更新用户脚本。不再使用原作者的 Greasy Fork 更新源，也不接受第三方业务配置中的脚本更新地址。
 
 ### Beta 内测版
 
-内测安装链：<https://st4allen.github.io/fsugg/beta/fsugg.user.js>（Pages 托管，可直接触发 Tampermonkey 安装）。beta 与正式版同身份，装好后按 beta 更新链自动迭代；release 附件下载链接只作更新兜底，不要当作安装入口发给别人，它点开只会下载文件。
+内测安装链：<https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/beta/fsugg.user.js>（jsDelivr CDN 托管，可直接触发 Tampermonkey 安装；Pages `beta/` 子目录与 release 附件为兜底）。beta 与正式版同身份，装好后按 beta 更新链自动迭代；release 附件下载链接只作更新兜底，不要当作安装入口发给别人，它点开只会下载文件。
 
 ## 常见问题
 

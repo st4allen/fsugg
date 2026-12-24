@@ -151,8 +151,8 @@ git push origin v27.1.0
 
 检查：
 
-- [安装首页](https://st4allen.github.io/fsugg/)和英文页正常；
-- [完整脚本](https://st4allen.github.io/fsugg/fsugg.user.js)与[元数据](https://st4allen.github.io/fsugg/fsugg.meta.js)不是 HTML 错误页；
+- [安装首页](https://st4allen.github.io/fsugg/)和英文页正常（Pages 备用镜像）；
+- CDN [完整脚本](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js)与[元数据](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js)不是 HTML 错误页；
 - 两份头部 `@version` 与发布版本一致；
 - 已启用 Tampermonkey 的浏览器点击安装链接，能进入安装确认页并显示正确身份／版本；
 - 安装后完整刷新，执行上面的关键验收。
@@ -161,8 +161,8 @@ git push origin v27.1.0
 
 ```bash
 release_check_dir=$(mktemp -d)
-curl -fL https://st4allen.github.io/fsugg/fsugg.user.js -o "$release_check_dir/fsugg.user.js"
-curl -fL https://st4allen.github.io/fsugg/fsugg.meta.js -o "$release_check_dir/fsugg.meta.js"
+curl -fL https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js -o "$release_check_dir/fsugg.user.js"
+curl -fL https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js -o "$release_check_dir/fsugg.meta.js"
 node --check "$release_check_dir/fsugg.user.js"
 grep '^// @version' "$release_check_dir/fsugg.user.js" "$release_check_dir/fsugg.meta.js"
 ```
@@ -184,21 +184,21 @@ rmdir "$release_check_dir"
 
 公开文件与安装验收通过后，分享唯一稳定安装链接：
 
-**<https://st4allen.github.io/fsugg/fsugg.user.js>**
+**<https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js>**
 
 可同时附[安装首页](https://st4allen.github.io/fsugg/)、项目链接、版本亮点、账户风险与 Issue 入口，不把 `main` 原始源码或临时预览地址作为稳定安装源。
 
-下一次例如27.1.1，重复步骤2–8，安装链接保持不变。Tampermonkey 按自身更新设置检查版本，Pages 也可能缓存文件，不承诺立刻更新全部用户。
+下一次例如27.1.1，重复步骤2–8，安装链接保持不变。Tampermonkey 按自身更新设置检查版本，CDN 分支缓存最长约 12 小时，不承诺立刻更新全部用户。
 
 ## Beta 内测通道
 
 推送到 `main` 时 CI 的 **Beta build** 任务自动构建并覆盖固定 prerelease `beta`，不打扰正式用户；正式标签发布流程不受影响。
 
 - **版本号**：在当前正式版本次版本号上加 1，后缀 `-beta.<Actions 运行号>`，例如正式版 `27.0.8` 对应 `27.0.9-beta.14`。`@name`／`@namespace` 与正式版相同，不会出现双实例。
-- **安装链接**（Pages 托管，响应为 `application/javascript`，Tampermonkey 可识别并弹安装窗）：<https://st4allen.github.io/fsugg/beta/fsugg.user.js>
-- **更新链路**：脚本 `@updateURL`／`@downloadURL` 指向 release 附件 `https://github.com/st4allen/fsugg/releases/download/beta/...`。TM 更新走扩展内部请求拉取，附件返回 `application/octet-stream` + `attachment` 不影响更新；但这个附件链接只作更新与兜底，点开只会下载，不能当安装链接。
-- **通道隔离**：Pages 站点根目录保持线上正式版镜像，beta 产物只发布到 `beta/` 子目录；正式版用户的 `@updateURL` 仍指向 Pages 正式版 meta，收不到 beta。已装 beta 的用户后续自动收新版 beta；切换频道需重装一次（同身份，`GM_*` 存储保留）。
-- **工作流**：`ci.yml` 的 `beta` 任务构建 `dist-beta/` 并上传 prerelease，再把 beta 副本镜像到 Pages `beta/`；`deploy-beta-pages` 任务负责部署。产物由 `scripts/build.mjs` 的 `CHANNEL=beta` 分支生成，只改版本号、三条更新路由和运行时常量。
+- **安装链接**（jsDelivr CDN 托管，响应为 `application/javascript`，Tampermonkey 可识别并弹安装窗）：<https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/beta/fsugg.user.js>；Pages `beta/` 子目录与 release 附件为兜底。
+- **更新链路**：脚本 `@updateURL`／`@downloadURL` 指向 CDN beta 通道 `https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/beta/...`。TM 更新走扩展内部请求拉取；release 附件链接只作兜底，点开只会下载，不能当安装链接。
+- **通道隔离**：Pages 站点根目录保持线上正式版镜像，beta 产物只发布到 CDN `beta/` 与 Pages `beta/`；正式版用户的 `@updateURL` 指向 CDN 正式版 meta，收不到 beta。已装 beta 的用户后续自动收新版 beta；切换频道需重装一次（同身份，`GM_*` 存储保留）。
+- **工作流**：`ci.yml` 的 `beta` 任务构建 `dist-beta/`，上传 prerelease，把 beta 副本推到 `cdn` 分支 `beta/` 并清 CDN 缓存，再镜像到 Pages `beta/`；`deploy-beta-pages` 任务负责部署。产物由 `scripts/build.mjs` 的 `CHANNEL=beta` 分支生成，只改版本号、三条更新路由和运行时常量。
 
 ## 失败恢复与回滚
 

@@ -2,7 +2,7 @@
 
 基于 FSU 的 **EA SPORTS FC 27 Web App 社区维护版用户脚本**，通过 Tampermonkey 提供 SBC、转会、进化和组合包界面增强。
 
-[English](./README.en.md) · [安装](https://st4allen.github.io/fsugg/fsugg.user.js) · [更新记录](./CHANGELOG.md) · [发布版本](https://github.com/st4allen/fsugg/releases) · [问题反馈](https://github.com/st4allen/fsugg/issues)
+[English](./README.en.md) · [安装](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js) · [更新记录](./CHANGELOG.md) · [发布版本](https://github.com/st4allen/fsugg/releases) · [问题反馈](https://github.com/st4allen/fsugg/issues)
 
 [![CI](https://github.com/st4allen/fsugg/actions/workflows/ci.yml/badge.svg)](https://github.com/st4allen/fsugg/actions/workflows/ci.yml)
 
@@ -18,12 +18,12 @@
 ## 快速安装
 
 1. 安装 [Tampermonkey](https://www.tampermonkey.net/)，按扩展提示允许用户脚本运行。
-2. 禁用其他 FSU 变体，点击 **[安装 FSUGG](https://st4allen.github.io/fsugg/fsugg.user.js)**，核对名称、发布者与权限后确认。
+2. 禁用其他 FSU 变体，点击 **[安装 FSUGG](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.user.js)**，核对名称、发布者与权限后确认。
 3. 刷新 [EA Web App](https://www.ea.com/ea-sports-fc/ultimate-team/web-app/)，检查脚本加载提示和配置。
 
-> 安装链接在首次 Pages 部署成功后才可用；不可用时可从 [GitHub Releases](https://github.com/st4allen/fsugg/releases) 下载安装文件。旧 FSU 的设置不会自动迁移，请保留备份并重新确认锁卡／排除规则。
+> 安装链接走 jsDelivr CDN，首次正式发布并同步到 `cdn` 分支后才可用；不可用时可从 [GitHub Releases](https://github.com/st4allen/fsugg/releases) 下载安装文件，Pages 站点为备用镜像。旧 FSU 的设置不会自动迁移，请保留备份并重新确认锁卡／排除规则。
 
-完整安装、迁移与排障见[安装指南](./docs/installation-guide.md)。Tampermonkey 使用[版本元数据](https://st4allen.github.io/fsugg/fsugg.meta.js)检查更新；只有正式标签发布会部署到 Pages，合并 PR 不会立即更新用户脚本。
+完整安装、迁移与排障见[安装指南](./docs/installation-guide.md)。Tampermonkey 使用[版本元数据](https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/fsugg.meta.js)检查更新；只有正式标签发布会同步到 CDN 正式通道，合并 PR 不会立即更新用户脚本。
 
 ## 项目状态与风险
 

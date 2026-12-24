@@ -10,7 +10,14 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 // CHANNEL=beta   -> prerelease builds from main, beta update/download URLs, dist-beta/
 const channel = (process.env.CHANNEL ?? "stable").trim().toLowerCase();
 if (channel !== "stable" && channel !== "beta") throw new Error(`Unknown CHANNEL: ${channel}`);
-const BETA_RELEASE_URL = "https://github.com/st4allen/fsugg/releases/download/beta";
+// jsDelivr serves files committed to the `cdn` branch (stable/ and beta/ subdirs).
+// Release assets and Pages remain mirrors/fallbacks; the userscript self-update
+// routing below points at the CDN channel.
+const CDN_BASE = "https://cdn.jsdelivr.net/gh/st4allen/fsugg@cdn";
+const CDN_STABLE_META = `${CDN_BASE}/stable/fsugg.meta.js`;
+const CDN_STABLE_USER = `${CDN_BASE}/stable/fsugg.user.js`;
+const CDN_BETA_META = `${CDN_BASE}/beta/fsugg.meta.js`;
+const CDN_BETA_USER = `${CDN_BASE}/beta/fsugg.user.js`;
 
 const source = await readFile(resolve(root, "fsugg.js"), "utf8");
 new Script(source, { filename: "fsugg.js" });
@@ -40,8 +47,8 @@ const expected = {
     homepageURL: "https://github.com/st4allen/fsugg",
     supportURL: "https://github.com/st4allen/fsugg/issues",
     source: "https://github.com/st4allen/fsugg",
-    updateURL: "https://st4allen.github.io/fsugg/fsugg.meta.js",
-    downloadURL: "https://st4allen.github.io/fsugg/fsugg.user.js",
+    updateURL: CDN_STABLE_META,
+    downloadURL: CDN_STABLE_USER,
     license: "MIT",
 };
 for (const [key, value] of Object.entries(expected)) {
@@ -76,7 +83,7 @@ if (/update\.greasyfork\.org/.test(source) || /data\["updateURL"\]/.test(source)
 }
 
 // Beta builds rewrite exactly three metadata lines plus the runtime version constant,
-// then ship from the fixed prerelease asset URL so the channel can self-update.
+// then ship from the jsDelivr CDN beta channel so the channel can self-update.
 let outputSource = source;
 let outputVersion = version;
 const outputDirectory = channel === "beta" ? "dist-beta" : "dist";
@@ -93,17 +100,17 @@ if (channel === "beta") {
     outputVersion = betaVersion;
     outputSource = source
         .replace(/^(\/\/ @version\s+)\S+$/m, `$1${betaVersion}`)
-        .replace(/^(\/\/ @updateURL\s+)\S+$/m, `$1${BETA_RELEASE_URL}/fsugg.meta.js`)
-        .replace(/^(\/\/ @downloadURL\s+)\S+$/m, `$1${BETA_RELEASE_URL}/fsugg.user.js`)
+        .replace(/^(\/\/ @updateURL\s+)\S+$/m, `$1${CDN_BETA_META}`)
+        .replace(/^(\/\/ @downloadURL\s+)\S+$/m, `$1${CDN_BETA_USER}`)
         .replace(`const FSU_VERSION = "${version}";`, `const FSU_VERSION = "${betaVersion}";`);
     new Script(outputSource, { filename: "fsugg.user.js" });
     const betaHeader = readHeader(outputSource);
     const betaMetadata = parseMetadata(betaHeader);
     if (single(betaMetadata, "version") !== betaVersion) throw new Error("Beta @version rewrite failed");
-    if (single(betaMetadata, "updateURL") !== `${BETA_RELEASE_URL}/fsugg.meta.js`) {
+    if (single(betaMetadata, "updateURL") !== CDN_BETA_META) {
         throw new Error("Beta @updateURL rewrite failed");
     }
-    if (single(betaMetadata, "downloadURL") !== `${BETA_RELEASE_URL}/fsugg.user.js`) {
+    if (single(betaMetadata, "downloadURL") !== CDN_BETA_USER) {
         throw new Error("Beta @downloadURL rewrite failed");
     }
     for (const key of ["name", "namespace", "match", "require", "grant", "connect"]) {

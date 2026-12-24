@@ -1,5 +1,6 @@
 /dist/
 /dist-beta/
+/cdn-tree/
 /node_modules/
 .DS_Store
 *.log
