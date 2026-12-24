@@ -4238,20 +4238,7 @@
             if (!this._generated) {
                 call.view.login.call(this, ...args);
 
-                let locale = services.Localization.locale;
-                if (locale.language == "zh") {
-                    info.language = locale.variant == "Hans" ? 0 : 1;
-                }
-                const version = typeof GM_info !== "undefined" && GM_info.script?.version;
-                const loadedText = version
-                    ? ["notice.succeededVersion", version]
-                    : "notice.succeeded";
-                let psBtn = events.createElementWithConfig("div", {
-                    textContent: fy(loadedText),
-                    style: {
-                        color: "#36b84b",
-                    },
-                });
+                events.syncLanguage();
 
                 //读取是否有futgg接口
                 const apiProxy = GM_getValue("apiproxy");
@@ -4325,10 +4312,6 @@
                         });
                     }
                 }
-
-                this._linkGettingStarted
-                    .getRootElement()
-                    .parentNode.appendChild(psBtn);
             }
         };
         //24.15 底层界面展示
@@ -11548,8 +11531,18 @@
             return line;
         };
 
+        //根据 EA 当前语言同步三语下标：zh-Hans→0、zh-Hant→1，其余保持默认英文(2)
+        events.syncLanguage = () => {
+            try {
+                const locale = services.Localization.locale;
+                if (locale.language == "zh") {
+                    info.language = locale.variant == "Hans" ? 0 : 1;
+                }
+            } catch (_) {}
+        };
         //顶部 FC27 品牌条旁的版本徽标：外层壳层持久存在，切换视图不重建
         events.ensureHeaderBadge = () => {
+            events.syncLanguage();
             const header = document.querySelector(".fc-header-view");
             if (!header) return;
             const old = document.getElementById("fsugg-version-badge");
@@ -18877,10 +18870,10 @@
             try {
                 const daily = events.dailySets();
                 const dailyIds = new Set(daily.map((s) => s.id));
-                // 仅当当前 SBC 列表里确实有每日 SBC 时才渲染，避免横条漏到别的页面
-                const visible = Array.isArray(displayed) && displayed.length
-                    ? displayed.some((s) => s && dailyIds.has(s.id))
-                    : true;
+                // 仅在「每日」分区才显示：当前列表非空且全部属于每日 SBC。
+                // 「全部/其他」分区里混有非每日 SBC，据此隐藏；取不到列表时不渲染。
+                const visible = Array.isArray(displayed) && displayed.length > 0
+                    && displayed.every((s) => s && dailyIds.has(s.id));
                 const old = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
                 if (old) old.remove();
                 view._fsuDailyBar = null;
@@ -18902,12 +18895,17 @@
                 btn.setInteractionState(todo.length > 0);
                 bar.appendChild(text);
                 bar.appendChild(btn.getRootElement());
-                const navigation = view._navigation?.getRootElement?.();
-                const anchor = navigation?.parentNode || view.getRootElement?.();
-                if (anchor && typeof anchor.insertBefore === "function") {
-                    anchor.insertBefore(bar, navigation ? navigation.nextSibling : anchor.firstChild);
-                } else {
-                    (view.getRootElement?.() || view).appendChild(bar);
+                // 锚定到分类导航（tab 行）下方，而不是视图最顶部
+                const root = view.getRootElement?.() || view;
+                let navigation = view._navigation?.getRootElement?.() || null;
+                if (!navigation && root && typeof root.querySelector === "function") {
+                    navigation =
+                        root.querySelector(".fsu-navsbc, [class*='navigation'], [class*='Navigation']") || null;
+                }
+                if (navigation && navigation.parentNode && typeof navigation.parentNode.insertBefore === "function") {
+                    navigation.parentNode.insertBefore(bar, navigation.nextSibling);
+                } else if (root && typeof root.appendChild === "function") {
+                    root.appendChild(bar);
                 }
                 view._fsuDailyBar = bar;
                 bar._fsuDailyText = text;

@@ -73,6 +73,15 @@ test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
     assert.match(populate, /events\.dailyBar\(this, e\)/);
 });
 
+test("daily bar only shows in the daily tab and anchors below the navigation row", () => {
+    const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
+    // 列表全部属于每日 SBC 才显示，不允许只要混入一条就显示
+    assert.match(bar, /displayed\.every\(/);
+    assert.doesNotMatch(bar, /displayed\.some\(/);
+    // 插在导航行之后，而不是视图最前
+    assert.match(bar, /navigation\.nextSibling/);
+});
+
 test("daily runner sorts bronze before silver before gold and opens gold packs only when opted in", () => {
     const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
     assert.match(runner, /events\.dailyTier/);
