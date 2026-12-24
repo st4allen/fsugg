@@ -12,21 +12,50 @@ function block(start, end) {
     return source.slice(from, to);
 }
 
-test("all daily SBC messages exist in three languages", () => {
+function parseLocalization() {
+    const start = source.indexOf("info.localization = {");
+    const open = source.indexOf("{", start);
+    let depth = 0, i = open;
+    for (; i < source.length; i++) {
+        const c = source[i];
+        if (c === "{") depth++;
+        if (c === "}") { depth--; if (depth === 0) break; }
+    }
+    return vm.runInNewContext(`(${source.slice(open, i + 1)})`);
+}
+
+test("all daily SBC messages parse at runtime and exist in three languages", () => {
+    const loc = parseLocalization();
     const keys = [
         "daily.tab", "daily.btn", "daily.bar.todo", "daily.bar.done",
         "daily.panel.title", "daily.panel.order", "daily.goldopt",
         "daily.step.build", "daily.step.submit", "daily.step.pack",
         "daily.summary", "daily.stop.inventory", "daily.stop.load",
         "daily.stop.save", "daily.stop.submit", "daily.stop.closed",
-        "daily.stop.nopack", "daily.none", "daily.bar.running",
-        "daily.step.inventory", "daily.step.list",
+        "daily.stop.nopack", "daily.stop.error", "daily.none",
+        "daily.bar.running", "daily.step.inventory", "daily.step.list",
     ];
     for (const key of keys) {
-        const match = source.match(new RegExp(`"${key.replace(/\./g, "\\.")}": \\[([^\\n]+)\\]`));
-        assert.ok(match, key);
-        assert.equal(vm.runInNewContext(`[${match[1]}]`).length, 3, key);
+        const entry = loc[key];
+        assert.ok(Array.isArray(entry), `${key} missing or not an array`);
+        assert.equal(entry.length, 3, `${key} needs 3 languages`);
+        assert.ok(entry.every((x) => typeof x === "string" && x.length), `${key} has empty translation`);
     }
+});
+
+test("every daily.* key referenced by fy actually resolves in the localization object", () => {
+    const loc = parseLocalization();
+    const referenced = new Set();
+    for (const m of source.matchAll(/fy\(\[?"(daily\.[a-z.]+)"/g)) referenced.add(m[1]);
+    for (const key of referenced) {
+        assert.ok(Object.prototype.hasOwnProperty.call(loc, key), `fy references missing key: ${key}`);
+        assert.equal(loc[key].length, 3, `${key} needs 3 languages`);
+    }
+});
+
+test("daily runner passes a plain string (not a key-array) to changeLoadingText", () => {
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    assert.doesNotMatch(runner, /changeLoadingText\([^\n]*\[\s*`/);
 });
 
 test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
