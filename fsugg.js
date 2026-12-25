@@ -19009,42 +19009,53 @@
             events.changeLoadingText("daily.step.inventory");
             events.dailyStatus(fy("daily.step.inventory"));
             let inventory = [];
-            try {
-                inventory = await events.readSbcClub(signal);
-            } catch (err) {
-                LOG.error("sbc", "每日功能读取俱乐部库存失败", { err: String(err) });
-                sum.fails.push(fy(["daily.stop.load", "club inventory"]));
-            }
-            const storage = repositories.Item.getStorageItems() || [];
+            let storage = repositories.Item.getStorageItems() || [];
             for (let i = 0; i < sets.length && dailyJob; i++) {
-                const set = sets[i];
+                let set = sets[i];
+                // 每档开始前重新拉一次库存：上一档提交会消耗球员，复用开头快照会选到已离队的卡。
+                events.dailyStatus(fy("daily.step.inventory"));
+                try {
+                    inventory = await events.readSbcClub(signal);
+                } catch (err) {
+                    LOG.error("sbc", "每日功能读取俱乐部库存失败", { err: String(err) });
+                    sum.fails.push(fy(["daily.stop.load", "club inventory"]));
+                }
+                storage = repositories.Item.getStorageItems() || [];
                 const left = events.dailyLeft(set);
                 const tier = events.dailyTier(set);
                 const award = events.dailyAwardPack(set);
                 LOG.info("sbc", "每日 SBC 开始一档", { id: set.id, name: set.name, tier, left, openGold });
                 let stop = "";
-                // 每一轮都从服务端拉最新挑战实例：REFRESH SBC 提交成功后服务端会刷新挑战，
-                // 复用循环开始前缓存的旧 challenge 对象会变 stale，后续 saveChallenge 会返回 404。
+                // 每一轮都先刷新 SBC 仓库，再取最新挑战实例：REFRESH SBC 提交成功后
+                // 本地仓库里的旧挑战实例会变 stale，直接复用旧 set 上的挑战会导致后续
+                // saveChallenge 返回 404。手动流程每次都重新进视图，等价于这一步刷新。
                 const reloadChallenge = async () => {
+                    let freshSet = set;
+                    try {
+                        await dailyObs(services.SBC.requestSets(), 15000);
+                        const refreshed = services.SBC.repository.getSetById(set.id);
+                        if (refreshed) freshSet = refreshed;
+                    } catch (e) {
+                        LOG.debug("sbc", "刷新 SBC 仓库失败（每日功能）", { err: String(e) });
+                    }
                     let challenges = [];
                     let reqStatus = "";
-                    const req = await dailyObs(services.SBC.requestChallengesForSet(set));
+                    const req = await dailyObs(services.SBC.requestChallengesForSet(freshSet));
                     challenges = (req && req.data && req.data.challenges) || [];
                     reqStatus = String(req.status || "");
                     if (!challenges.length) {
                         try {
-                            challenges = Array.from(set.getChallenges ? set.getChallenges() : []);
+                            challenges = Array.from(freshSet.getChallenges ? freshSet.getChallenges() : []);
                         } catch (e) {
                             LOG.debug("sbc", "读取缓存挑战列表失败", { err: String(e) });
                         }
                     }
                     if (!challenges.length) return { err: reqStatus || "list" };
                     const ch = challenges[0];
-                    // 无条件重新加载最新挑战：REFRESH SBC 提交成功后旧实例的 squad/状态
-                    // 会变 stale，不能只在缺 squad 时才加载，否则后续 saveChallenge 会 404。
+                    // 无条件重新加载最新挑战：旧实例的 squad/状态会变 stale，不能只在缺 squad 时才加载。
                     const lc = await dailyObs(services.SBC.loadChallenge(ch));
                     if (!lc.success || !ch.squad) return { err: String(lc.status || "load") };
-                    return { ch };
+                    return { ch, freshSet };
                 };
                 for (let rep = 0; rep < left && !stop; rep++) {
                     if (signal.aborted) { stop = fy("daily.stop.closed"); break; }
@@ -19060,7 +19071,8 @@
                             LOG.warn("sbc", "每日 SBC 读取挑战失败", { set: set.id, rep: rep + 1, err: got.err });
                             break;
                         }
-                        const challenge = got.ch;
+                        set = got.freshSet || set;
+                        let challenge = got.ch;
                         status("daily.step.build");
                         const excluded = events.getSbcExcludedPlayers(events.getLockInventory(inventory.concat(storage)));
                         const owned = events.getItemBy(
@@ -19103,10 +19115,24 @@
                             break;
                         }
                         status("daily.step.submit");
-                        const sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                        let sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                        if (!sv.success && String(sv.status || "") === "404") {
+                            // 挑战实例已失效：刷新仓库重新取最新实例，复用本档已解出的阵容重填后再保存一次。
+                            LOG.warn("sbc", "保存 404，刷新仓库后重试一次", { set: set.id, challenge: challenge.id });
+                            const got2 = await reloadChallenge();
+                            if (got2.ch) {
+                                set = got2.freshSet || set;
+                                challenge = got2.ch;
+                                challenge.squad.removeAllItems();
+                                challenge.squad.setPlayers(items.slice(), true);
+                                if (challenge.meetsRequirements()) {
+                                    sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                                }
+                            }
+                        }
                         if (!sv.success) {
                             stop = fy(["daily.stop.save", String(sv.status || "")]);
-                            LOG.warn("sbc", "每日 SBC 保存阵容失败", { set: set.id, status: sv.status });
+                            LOG.warn("sbc", "每日 SBC 保存阵容失败", { set: set.id, challenge: challenge.id, status: sv.status });
                             break;
                         }
                         if (!challenge.canSubmit()) {

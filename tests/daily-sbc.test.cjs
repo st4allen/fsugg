@@ -63,7 +63,9 @@ test("daily runner reloads the latest challenge instance for every rep, not once
     assert.match(runner, /const reloadChallenge = async/);
     assert.match(runner, /await reloadChallenge\(\)/);
     // requestChallengesForSet lives inside the per-reload helper, reused each rep
-    assert.match(runner, /requestChallengesForSet\(set\)/);
+    assert.match(runner, /requestChallengesForSet\(freshSet\)/);
+    // 每轮先 requestSets 刷新仓库，避免拿到已失效的旧挑战实例
+    assert.match(runner, /services\.SBC\.requestSets\(\)/);
     // 每轮都无条件 loadChallenge 刷新最新实例，不依赖旧 squad 是否存在
     assert.match(runner, /await dailyObs\(services\.SBC\.loadChallenge\(ch\)\)/);
     assert.doesNotMatch(runner, /if \(!ch\.squad\)/);
