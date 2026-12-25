@@ -12836,6 +12836,11 @@
                 }
             });
             events.loadPlayerInfo(playerlist);
+            const filled = playerlist.filter(Boolean).length;
+            LOG.debug("sbc", "一键填充·落槽结果", {
+                challenge: challenge && challenge.id, submitted: list.length,
+                filled, spare: substitute.length, emptySlots: playerlist.length - filled,
+            });
             events.saveSquad(challenge, challenge.squad, playerlist, []);
             //events.hideLoader();
             events.saveOldSquad(challenge.squad, false);
@@ -22095,9 +22100,18 @@
                             new UTStandardButtonControl(),
                             fy("autofill.btntext"),
                             (e) => {
-                                if (playerPreload) return events.notice("notice.ldatapending", 2);
+                                if (playerPreload) {
+                                    LOG.debug("sbc", "一键填充中止：球员数据未加载完成", { challenge: thisController._challenge && thisController._challenge.id });
+                                    return events.notice("notice.ldatapending", 2);
+                                }
                                 let playerList = [],
                                     removeIds = [];
+                                const oneFill = events.isEligibleForOneFill(oneFillCriteria);
+                                LOG.debug("sbc", "一键填充开始", {
+                                    challenge: thisController._challenge && thisController._challenge.id,
+                                    name: String(thisController._challenge && thisController._challenge.name || ""),
+                                    oneFill, groups: oneFillCriteria.length,
+                                });
                                 if (
                                     events.isEligibleForOneFill(oneFillCriteria)
                                 ) {
@@ -22115,14 +22129,18 @@
                                         events.ignorePlayerToCriteria(
                                             getCriteria,
                                         );
-                                    playerList = events
+                                    const oneFillResult = events
                                         .getItemBy(
                                             2,
                                             getCriteria,
                                             repositories.Item.getUnassignedItems(),
-                                        )
-                                        .slice(0, criteriaNumber);
+                                        );
+                                    playerList = oneFillResult.slice(0, criteriaNumber);
+                                    LOG.debug("sbc", "一键填充·单组条件", {
+                                        candidates: oneFillResult.length, picked: playerList.length, need: criteriaNumber,
+                                    });
                                 } else {
+                                    let groupCandidates = 0;
                                     for (let i of oneFillCriteria) {
                                         let getCriteria = JSON.parse(
                                             JSON.stringify(i.t),
@@ -22143,10 +22161,7 @@
                                         );
 
                                         let cropping = result.slice(0, i.c);
-                                        console.log(
-                                            cropping,
-                                            _.map(cropping, "rating"),
-                                        );
+                                        groupCandidates += result.length;
                                         removeIds = removeIds.concat(
                                             cropping.map((i) => {
                                                 return i.databaseId;
@@ -22155,8 +22170,15 @@
                                         playerList =
                                             playerList.concat(cropping);
                                     }
+                                    LOG.debug("sbc", "一键填充·分组选卡", {
+                                        groups: oneFillCriteria.length, candidates: groupCandidates, picked: playerList.length,
+                                    });
                                 }
                                 if (playerList.length) {
+                                    LOG.debug("sbc", "一键填充回填阵容", {
+                                        challenge: thisController._challenge && thisController._challenge.id,
+                                        picked: playerList.length,
+                                    });
                                     events.playerListFillSquad(
                                         thisController._challenge,
                                         playerList,
@@ -22164,6 +22186,10 @@
                                     );
                                 } else {
                                     e.setInteractionState(0);
+                                    LOG.warn("sbc", "一键填充无可用球员", {
+                                        challenge: thisController._challenge && thisController._challenge.id,
+                                        oneFill, groups: oneFillCriteria.length,
+                                    });
                                     events.notice("notice.noplayer", 2);
                                 }
                             },
