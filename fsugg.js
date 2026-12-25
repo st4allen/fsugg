@@ -7238,18 +7238,6 @@
                 this.categoriesIterator.add(fastNav, 2);
                 original = this.categoriesIterator.values();
             }
-            if (info.set.sbc_daily && !_.some(original, { id: 997 })) {
-                const dailyIds = events.dailySets().map((s) => s.id);
-                if (dailyIds.length) {
-                    const dailyNav = new UTSBCCategoryDTO(
-                        997, 997, fy("daily.tab"), SBCCategoryType.SERVER,
-                    );
-                    dailyNav.setIds = dailyIds;
-                    dailyNav.displayable = true;
-                    this.categoriesIterator.add(dailyNav, 2);
-                    original = this.categoriesIterator.values();
-                }
-            }
             return original;
         };
         //SBC填充导航题头 加载导航额外信息
@@ -18890,30 +18878,25 @@
                     return;
                 }
                 const daily = events.dailySets();
-                const dailyIds = new Set(daily.map((s) => s.id));
-                // 仅在「每日」分区才显示：当前列表非空且全部属于每日 SBC。
-                // 「全部/其他」分区里混有非每日 SBC，据此隐藏；取不到列表时不渲染。
-                const visible = Array.isArray(displayed) && displayed.length > 0
-                    && displayed.every((s) => s && dailyIds.has(s.id));
+                // 不再按当前分区过滤：只要开关开启、还有未完成的每日 SBC，
+                // 无论停在哪个分类都在当前列表上方提示；全部完成则不挂横条。
                 const old = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
                 if (old) old.remove();
                 view._fsuDailyBar = null;
-                if (!visible || !daily.length) return;
                 const todo = daily.filter((s) => events.dailyLeft(s) > 0);
+                if (!daily.length || !todo.length) return;
                 const bar = document.createElement("div");
                 bar.className = "fsu-daily-bar";
                 const text = document.createElement("div");
                 text.className = "fsu-daily-bar-text";
-                text.textContent = todo.length
-                    ? fy(["daily.bar.todo", todo.length])
-                    : fy("daily.bar.done");
+                text.textContent = fy(["daily.bar.todo", todo.length]);
                 const btn = events.createButton(
                     new UTStandardButtonControl(),
                     fy("daily.btn"),
                     () => events.dailyRun(),
                     "call-to-action mini",
                 );
-                btn.setInteractionState(todo.length > 0);
+                btn.setInteractionState(true);
                 bar.appendChild(text);
                 bar.appendChild(btn.getRootElement());
                 // 锚定到分类标签行（`.ea-filter-bar-item-view` chips）下方，即卡片列表之前。
@@ -19057,10 +19040,10 @@
                     }
                     if (!challenges.length) return { err: reqStatus || "list" };
                     const ch = challenges[0];
-                    if (!ch.squad) {
-                        const lc = await dailyObs(services.SBC.loadChallenge(ch));
-                        if (!lc.success || !ch.squad) return { err: String(lc.status || "load") };
-                    }
+                    // 无条件重新加载最新挑战：REFRESH SBC 提交成功后旧实例的 squad/状态
+                    // 会变 stale，不能只在缺 squad 时才加载，否则后续 saveChallenge 会 404。
+                    const lc = await dailyObs(services.SBC.loadChallenge(ch));
+                    if (!lc.success || !ch.squad) return { err: String(lc.status || "load") };
                     return { ch };
                 };
                 for (let rep = 0; rep < left && !stop; rep++) {

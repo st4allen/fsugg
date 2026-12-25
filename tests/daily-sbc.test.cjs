@@ -64,10 +64,14 @@ test("daily runner reloads the latest challenge instance for every rep, not once
     assert.match(runner, /await reloadChallenge\(\)/);
     // requestChallengesForSet lives inside the per-reload helper, reused each rep
     assert.match(runner, /requestChallengesForSet\(set\)/);
+    // 每轮都无条件 loadChallenge 刷新最新实例，不依赖旧 squad 是否存在
+    assert.match(runner, /await dailyObs\(services\.SBC\.loadChallenge\(ch\)\)/);
+    assert.doesNotMatch(runner, /if \(!ch\.squad\)/);
 });
 
-test("daily SBC category 997 and hub bar are hooked into the SBC views", () => {
-    assert.match(source, /new UTSBCCategoryDTO\(\s*997,/);
+test("hub bar is hooked into the SBC views; no dedicated daily category is injected", () => {
+    // 不再注入独立「每日」分类标签
+    assert.doesNotMatch(source, /UTSBCCategoryDTO\(\s*997,/);
     assert.match(source, /events\.dailySets\(\)/);
     const populate = block("        UTSBCHubView.prototype.populateTiles =", "        //SBC子任务列表展示");
     assert.match(populate, /events\.dailyBar\(this, e\)/);
@@ -91,12 +95,11 @@ test("daily SBC feature is behind a settings toggle that defaults to off", () =>
     assert.match(init, /sbcDailyOn = b\.hasOwnProperty\("sbc_daily"\) && b\["sbc_daily"\] === true/);
     assert.match(init, /b\["sbc_daily"\] = sbcDailyOn/);
 
-    // 横条渲染、一键运行、每日分类三处门控
+    // 横条渲染、一键运行两处门控
     const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
     assert.match(bar, /if \(!info\.set\.sbc_daily\)/);
     const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
     assert.match(runner, /if \(!info\.set\.sbc_daily\) return/);
-    assert.match(source, /info\.set\.sbc_daily && !_\.some\(original, \{ id: 997 \}\)/);
 
     // 三语文案齐全
     const loc = parseLocalization();
@@ -104,11 +107,13 @@ test("daily SBC feature is behind a settings toggle that defaults to off", () =>
     assert.equal(loc["set.sbc.daily"].length, 3);
 });
 
-test("daily bar only shows in the daily tab and anchors below the navigation row", () => {
+test("daily bar shows regardless of active category and anchors below the navigation row", () => {
     const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
-    // 列表全部属于每日 SBC 才显示，不允许只要混入一条就显示
-    assert.match(bar, /displayed\.every\(/);
+    // 不按当前分区过滤：不再用 displayed.every/some 判断列表是否全是每日 SBC
+    assert.doesNotMatch(bar, /displayed\.every\(/);
     assert.doesNotMatch(bar, /displayed\.some\(/);
+    // 还有未完成项才挂横条，全部完成则清理返回
+    assert.match(bar, /!todo\.length/);
     // 锚定到分类标签行（chips）之后、卡片列表之前
     assert.match(bar, /ea-filter-bar-item-view/);
     assert.match(bar, /tabRow\.nextSibling/);
