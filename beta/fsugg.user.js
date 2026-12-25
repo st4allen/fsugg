@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.42
+// @version      27.0.10-beta.43
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,11 +618,12 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.42";
+        const FSU_VERSION = "27.0.10-beta.43";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
         let logSeq = 0;
+        const onceSeen = new Set();
         const logSanitize = (text) =>
             String(text)
                 .replace(/\b[0-9a-f]{24,}\b/gi, "***")
@@ -651,6 +652,12 @@
                 return entry;
             },
             debug(mod, msg, ctx) {
+                return LOG.push("debug", mod, msg, ctx);
+            },
+            once(mod, msg, ctx, key) {
+                const onceKey = key || msg;
+                if (onceSeen.has(onceKey)) return null;
+                onceSeen.add(onceKey);
                 return LOG.push("debug", mod, msg, ctx);
             },
             info(mod, msg, ctx) {
@@ -3622,7 +3629,7 @@
         events.externalRequest = (method, url, body, cType, timeout) => {
             //27.0.5 futbin.org 接口已下线，默认直接返回空数据，既不发请求也不弹提示
             if (!info.futbinEnabled && _.isString(url) && url.indexOf("futbin.org") !== -1) {
-                LOG.debug("net", "跳过已下线的 futbin 接口", { path: LOG.path(url) });
+                LOG.once("net", "跳过已下线的 futbin 接口", { path: LOG.path(url) }, "futbin-offline");
                 return Promise.resolve('{"data":[]}');
             }
             const startedAt = Date.now();
@@ -18943,10 +18950,13 @@
                 const dailyKeyword = /每日|daily|每天/i.test(name);
                 const tier = events.dailyTier(s);
                 const left = events.dailyLeft(s);
-                LOG.debug("sbc", "每日 SBC 候选评估", {
-                    id: s.id, name, fresh, dailyKeyword, tier,
-                    repeats: s.repeats, completed: s.timesCompleted, expired, left,
-                });
+                // 只记录与每日流程相关的挑战，普通 SBC 逐条评估会刷屏，静默
+                if (dailyKeyword) {
+                    LOG.debug("sbc", "每日 SBC 候选评估", {
+                        id: s.id, name, fresh, dailyKeyword, tier,
+                        repeats: s.repeats, completed: s.timesCompleted, expired, left,
+                    });
+                }
                 // 只认名字带「每日 / daily」且能归到铜/银/金的刷新型 SBC，普通重复任务不算
                 if (fresh && dailyKeyword && tier !== 3 && !expired && left > 0) out.push(s);
             }
