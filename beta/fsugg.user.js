@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.36
+// @version      27.0.10-beta.37
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.36";
+        const FSU_VERSION = "27.0.10-beta.37";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -18563,13 +18563,27 @@
             const rules = getSbcInventoryRules(challenge);
             const mustRules = challenge.eligibilityOperation !== SBCEligibilityOperation.OR;
             const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
-            const rows = players.filter((item) => !reserved.has(item.databaseId) && (!mustRules
-                || quality.every(({ values, scope }) => !sbcInventoryGap(item.getTier(), Number(values[0]), scope)))).map((item) => ({
+            // 品质（铜/银/金）是分组计数约束，不能在候选池阶段用 every 要求每张卡同时满足所有品质规则，
+            // 否则混合要求（如 5 银 + 5 铜）会把低 tier 卡整批滤掉。品质交给 score 阶段按数量凑。
+            const tierBucket = (item) => {
+                const r = item.rating;
+                if (r <= 64) return "bronze";
+                if (r <= 74) return "silver";
+                return "gold";
+            };
+            const rows = players.filter((item) => !reserved.has(item.databaseId)).map((item) => ({
                 item,
                 groups: dimensions.map(([field]) => field === "teamId" ? chemistry.normalizeClubId(item[field]) : item[field]),
                 positions: item.possiblePositions ?? [],
             }));
-            if (new Set(rows.map(({ item }) => item.databaseId)).size < slots.length) return null;
+            if (!rows.length || new Set(rows.map(({ item }) => item.databaseId)).size < slots.length) {
+                LOG.debug("sbc", "SBC 求解候选池不足", {
+                    players: players.length,
+                    rows: rows.length,
+                    ownedByTier: players.reduce((acc, item) => { acc[tierBucket(item)] = (acc[tierBucket(item)] || 0) + 1; return acc; }, {}),
+                });
+                return null;
+            }
             const needsChemistry = rules.some(({ key }) => key === "CHEMISTRY_POINTS" || key === "ALL_PLAYERS_CHEMISTRY_POINTS");
             const knownRules = new Set(["TEAM_RATING", "PLAYER_COUNT", "CHEMISTRY_POINTS", "ALL_PLAYERS_CHEMISTRY_POINTS",
                 "SAME_NATION_COUNT", "SAME_LEAGUE_COUNT", "SAME_CLUB_COUNT", "NATION_COUNT", "LEAGUE_COUNT", "CLUB_COUNT",
@@ -18638,6 +18652,13 @@
                             break;
                         case "PLAYER_RARITY":
                             if (count >= 0) deficit += 4 * gap(lineup.filter(({ item }) => values.includes(item.rareflag)).length, count, scope);
+                            break;
+                        case "PLAYER_QUALITY":
+                            // target 为后端 tier 编码：1 铜(<=64) / 2 银(65-74) / 3 金(>=75)
+                            if (count >= 0) deficit += 4 * gap(lineup.filter(({ item }) => {
+                                const t = item.rating <= 64 ? 1 : item.rating <= 74 ? 2 : 3;
+                                return t === target;
+                            }).length, count, scope);
                             break;
                         case "PLAYER_MIN_OVR": case "PLAYER_EXACT_OVR": case "PLAYER_MAX_OVR":
                             if (count >= 0) deficit += 4 * gap(ratings.filter((value) => key === "PLAYER_MIN_OVR" ? value >= target
