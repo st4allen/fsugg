@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.41
+// @version      27.0.10-beta.42
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.41";
+        const FSU_VERSION = "27.0.10-beta.42";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -18525,6 +18525,10 @@
             const uniqueTargets = [...new Map(targets.map((target) => [JSON.stringify(target), target])).values()].slice(0, 9);
             const rareflags = events.ignorePlayerToCriteria({}).rareflag;
             const queries = uniqueTargets.flatMap((target) => levels.map((level) => ({ ...target, level })));
+            LOG.debug("sbc", "概念兜底开始", {
+                challenge: challenge.id, owned: owned.length, levels, targets: uniqueTargets.length, queries: queries.length,
+                quality: quality.map((q) => ({ values: q.values, scope: q.scope, count: q.count })),
+            });
             const results = new Map();
             const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
             let successes = 0;
@@ -18546,13 +18550,24 @@
             }
             signal.throwIfAborted();
             if (!successes && lastError) throw lastError;
-            return sbcConceptCandidates([...results.values()], owned);
+            const conceptCandidates = sbcConceptCandidates([...results.values()], owned);
+            LOG.debug("sbc", "概念兜底结束", {
+                challenge: challenge.id, successes, rawConcepts: results.size, conceptCandidates: conceptCandidates.length,
+                lastError: lastError && String(lastError && lastError.message || lastError),
+            });
+            return conceptCandidates;
         };
 
         events.sbcInventorySearch = async (challenge, players, signal, budget = 6500, { ignorePosition = true, preferredIds = new Set(), minimizeConcepts = false } = {}) => {
             const squad = challenge.squad;
             const slots = squad.getNonBrickSlots().map((slot) => ({ index: slot.index, position: slot.position.typeId }));
-            if (!slots.length || players.length < slots.length) return null;
+            if (!slots.length || players.length < slots.length) {
+                LOG.debug("sbc", "求解器入口中止：槽位或候选不足", {
+                    challenge: challenge && challenge.id, slots: slots.length, players: players.length,
+                    reason: !slots.length ? "no_slots" : "fewer_than_slots",
+                });
+                return null;
+            }
             const virtual = events.createVirtualChallenge(challenge);
             const original = squad.getPlayers().map((slot) => slot.getItem());
             const slotIndices = new Set(slots.map((slot) => slot.index));
@@ -18571,16 +18586,26 @@
                 if (r <= 74) return "silver";
                 return "gold";
             };
+            const ownedByTier = players.reduce((acc, item) => { acc[tierBucket(item)] = (acc[tierBucket(item)] || 0) + 1; return acc; }, {});
+            LOG.debug("sbc", "求解器规则明细", {
+                challenge: challenge.id,
+                name: String(challenge.name || ""),
+                operation: challenge.eligibilityOperation,
+                ignorePosition, minimizeConcepts, goldenrange: info.set.goldenrange,
+                rules: rules.map((r) => ({ key: r.key, values: r.values, scope: r.scope, count: r.count })),
+                ownedByTier, players: players.length,
+            });
             const rows = players.filter((item) => !reserved.has(item.databaseId)).map((item) => ({
                 item,
                 groups: dimensions.map(([field]) => field === "teamId" ? chemistry.normalizeClubId(item[field]) : item[field]),
                 positions: item.possiblePositions ?? [],
             }));
-            if (!rows.length || new Set(rows.map(({ item }) => item.databaseId)).size < slots.length) {
+            const rowUnique = new Set(rows.map(({ item }) => item.databaseId)).size;
+            if (!rows.length || rowUnique < slots.length) {
                 LOG.debug("sbc", "SBC 求解候选池不足", {
-                    players: players.length,
-                    rows: rows.length,
-                    ownedByTier: players.reduce((acc, item) => { acc[tierBucket(item)] = (acc[tierBucket(item)] || 0) + 1; return acc; }, {}),
+                    challenge: challenge.id, players: players.length, rows: rows.length,
+                    unique: rowUnique, slots: slots.length, reserved: reserved.size,
+    concepts: rows.filter(({ item }) => item.concept).length, ownedByTier,
                 });
                 return null;
             }
@@ -18596,6 +18621,11 @@
             const realRows = rows.filter(({ item }) => !item.concept);
             const realPools = pools.map((pool) => pool.filter(({ item }) => !item.concept));
             const minimumConcepts = Math.max(0, slots.length - new Set(realRows.map(({ item }) => item.databaseId)).size);
+            LOG.debug("sbc", "求解器位置池统计", {
+                challenge: challenge.id, ignorePosition, needsChemistry, useNativeScore,
+                pools: pools.map((pool, i) => ({ slot: slots[i].index, position: slots[i].position, size: pool.length, real: realPools[i].length })),
+                realRows: realRows.length, minimumConcepts,
+            });
             let best = null;
             let bestLineup;
             const pack = (lineup) => {
@@ -18735,13 +18765,21 @@
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 slice = performance.now();
             }
+            LOG.debug("sbc", "求解器结束", {
+                challenge: challenge.id, found: !!best, aborted: !!signal.aborted,
+                concepts: best ? best.concepts : 0, rating: best ? best.rating : null, chemistry: best ? best.chemistry : null,
+            });
             return best;
         };
 
         events.fillSbcFromInventory = async (button, controller) => {
             const challenge = controller._challenge;
             const squad = challenge?.squad;
-            if (button.inventorySearch || !squad) return;
+            if (button.inventorySearch || !squad) {
+                LOG.debug("sbc", "填充中止：已在搜索或无阵容", { busy: !!button.inventorySearch, hasSquad: !!squad });
+                return;
+            }
+            LOG.debug("sbc", "开始从库存填充", { challenge: challenge && challenge.id, name: String(challenge && challenge.name || "") });
             const abort = new AbortController();
             const current = cntlr.current();
             const active = () => button.getRootElement().isConnected && button.sbcDetailController === controller
@@ -18768,22 +18806,35 @@
                 if (!active() || abort.signal.aborted) return;
                 const getExcluded = () => events.getSbcExcludedPlayers(events.getLockInventory(inventory));
                 const initialExcluded = getExcluded();
-                const candidates = candidatesFrom(inventory).filter((item) => !initialExcluded.has(item.databaseId));
+                const storage = repositories.Item.getStorageItems();
+                const candidatesRaw = candidatesFrom(inventory);
+                const candidates = candidatesRaw.filter((item) => !initialExcluded.has(item.databaseId));
+                const tierOf = (item) => item.rating <= 64 ? "bronze" : item.rating <= 74 ? "silver" : "gold";
+                const byTier = (list) => list.reduce((acc, item) => { acc[tierOf(item)] = (acc[tierOf(item)] || 0) + 1; return acc; }, {});
+                LOG.debug("sbc", "填充候选计数", {
+                    challenge: challenge.id, inventory: inventory.length, storage: storage.length,
+                    excluded: initialExcluded.size, raw: candidatesRaw.length, candidates: candidates.length,
+    ownedByTier: byTier(candidates), concepts: candidates.filter((item) => item.concept).length,
+                });
                 const options = {
                     ignorePosition: info.build.ignorepos,
-                    preferredIds: new Set(info.build.firststorage ? repositories.Item.getStorageItems().map((item) => item.id) : []),
+                    preferredIds: new Set(info.build.firststorage ? storage.map((item) => item.id) : []),
                 };
                 let result = await events.sbcInventorySearch(challenge, candidates, abort.signal, 6500, options);
+                LOG.debug("sbc", "库存求解结果", { challenge: challenge.id, found: !!result, concepts: result ? result.concepts : 0 });
                 let concepts = [];
                 if (!result && active() && !abort.signal.aborted) {
                     concepts = (await events.readSbcInventoryConcepts(challenge, candidates, abort.signal))
                         .filter((item) => !initialExcluded.has(item.databaseId));
+                    LOG.debug("sbc", "概念候选计数", { challenge: challenge.id, concepts: concepts.length });
                     if (concepts.length) result = await events.sbcInventorySearch(challenge, candidates.concat(concepts), abort.signal, 8500, {
                         ...options, minimizeConcepts: true,
                     });
+                    LOG.debug("sbc", "概念兜底求解结果", { challenge: challenge.id, found: !!result, concepts: result ? result.concepts : 0 });
                 }
                 if (!active() || abort.signal.aborted) return;
                 if (!result) {
+                    LOG.warn("sbc", "填充无可用阵容", { challenge: challenge.id, candidates: candidates.length, concepts: concepts.length });
                     events.notice("sbc.inventory.noResult", UINotificationType.NEGATIVE);
                     return;
                 }
@@ -18792,9 +18843,22 @@
                 const eligible = new Set(latest.map((item) => item.id));
                 const eligibleConcepts = new Set(sbcConceptCandidates(concepts, latest).map((item) => item.definitionId));
                 const excluded = getExcluded();
-                if (snapshot !== squadKey() || !slots.every(({ index, position }) => !excluded.has(items[index].databaseId) && (items[index].concept
-                    ? eligibleConcepts.has(items[index].definitionId) : eligible.has(items[index].id))
-                    && (info.build.ignorepos || items[index].possiblePositions.includes(position)))) {
+                const snapshotChanged = snapshot !== squadKey();
+                const badSlots = slots.filter(({ index, position }) => {
+                    const it = items[index];
+                    const inExcluded = excluded.has(it.databaseId);
+                    const inEligible = it.concept ? eligibleConcepts.has(it.definitionId) : eligible.has(it.id);
+                    const posOk = info.build.ignorepos || it.possiblePositions.includes(position);
+                    return inExcluded || !inEligible || !posOk;
+                });
+                if (snapshotChanged || badSlots.length) {
+                    LOG.warn("sbc", "回填校验未通过", {
+                        challenge: challenge.id, snapshotChanged,
+                        badSlots: badSlots.map(({ index, position }) => ({
+                            slot: index, position, id: items[index].id, concept: items[index].concept,
+                            excluded: excluded.has(items[index].databaseId),
+                        })),
+                    });
                     events.notice("sbc.inventory.changed", UINotificationType.NEGATIVE);
                     return;
                 }
@@ -18813,10 +18877,12 @@
                     throw error;
                 }
                 challenge.onDataChange.notify({ squad });
+                LOG.info("sbc", "填充完成", { challenge: challenge.id, slots: slots.length, concepts: result.concepts || 0 });
                 events.notice(result.concepts ? ["sbc.inventory.concepts", `${slots.length - result.concepts}`, `${result.concepts}`]
                     : "sbc.inventory.filled", UINotificationType.POSITIVE);
             } catch (error) {
                 if (!abort.signal.aborted && active()) {
+                    LOG.error("sbc", "填充流程异常", { challenge: challenge && challenge.id, message: String(error && error.message || error), stack: String(error && error.stack || "") });
                     console.error("[FSU][SBC] Inventory solver failed", error);
                     events.notice("sbc.inventory.failed", UINotificationType.NEGATIVE);
                 }
@@ -19144,6 +19210,11 @@
                             inventory.concat(storage),
                         ).filter((p) => p.id > 0 && p.databaseId > 0 && !p.concept
                             && p.rating <= info.set.goldenrange && !excluded.has(p.databaseId));
+                        const ownedByTier = owned.reduce((acc, p) => { const t = p.rating <= 64 ? "bronze" : p.rating <= 74 ? "silver" : "gold"; acc[t] = (acc[t] || 0) + 1; return acc; }, {});
+                        LOG.debug("sbc", "每日 SBC 候选计数", {
+                            set: set.id, rep: rep + 1, inventory: inventory.length, storage: storage.length,
+                            excluded: excluded.size, owned: owned.length, ownedByTier,
+                        });
                         let result = await events.sbcInventorySearch(challenge, owned, signal, 6500, {
                             ignorePosition: info.build.ignorepos,
                             preferredIds: new Set(storage.map((p) => p.id)),
