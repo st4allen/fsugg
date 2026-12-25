@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.37
+// @version      27.0.10-beta.38
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.37";
+        const FSU_VERSION = "27.0.10-beta.38";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -18505,7 +18505,7 @@
             const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
             const levels = ["bronze", "silver", "gold"].filter((level, index) =>
                 (challenge.eligibilityOperation === SBCEligibilityOperation.OR
-                    || quality.every(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
+                    || quality.some(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
                 && (index === 0 || info.set.goldenrange >= (index === 1 ? 65 : 75)),
             );
             const targets = [];
@@ -18517,7 +18517,7 @@
             const nationCounts = new Map();
             for (const item of owned) {
                 if (quality.length && challenge.eligibilityOperation !== SBCEligibilityOperation.OR
-                    && quality.some(({ values, scope }) => sbcInventoryGap(item.getTier(), Number(values[0]), scope))) continue;
+                    && !quality.some(({ values, scope }) => !sbcInventoryGap(item.getTier(), Number(values[0]), scope))) continue;
                 nationCounts.set(item.nationId, (nationCounts.get(item.nationId) ?? 0) + 1);
             }
             targets.push(...[...nationCounts].sort((left, right) => right[1] - left[1]).slice(0, 6)
