@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.44
+// @version      27.0.10-beta.45
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.44";
+        const FSU_VERSION = "27.0.10-beta.45";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -18955,12 +18955,14 @@
                 const dailyKeyword = /每日|daily|每天/i.test(name);
                 const tier = events.dailyTier(s);
                 const left = events.dailyLeft(s);
-                // 只记录与每日流程相关的挑战，普通 SBC 逐条评估会刷屏，静默
-                if (dailyKeyword) {
-                    LOG.debug("sbc", "每日 SBC 候选评估", {
-                        id: s.id, name, fresh, dailyKeyword, tier,
+                // 只记录纳入每日候选（还能做）的挑战；已做完、过期、非 REFRESH 的每日挑战静默，
+                // 同一挑战状态指纹只记一次，避免 SPA 反复扫描时重复刷屏。
+                const eligible = fresh && dailyKeyword && tier !== 3 && !expired && left > 0;
+                if (eligible) {
+                    LOG.once("sbc", "每日 SBC 候选评估", {
+                        id: s.id, name, tier,
                         repeats: s.repeats, completed: s.timesCompleted, expired, left,
-                    });
+                    }, `daily-set-${s.id}-${left}-${s.timesCompleted}`);
                 }
                 // 只认名字带「每日 / daily」且能归到铜/银/金的刷新型 SBC，普通重复任务不算
                 if (fresh && dailyKeyword && tier !== 3 && !expired && left > 0) out.push(s);
