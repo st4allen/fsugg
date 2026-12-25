@@ -18505,7 +18505,7 @@
             const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
             const levels = ["bronze", "silver", "gold"].filter((level, index) =>
                 (challenge.eligibilityOperation === SBCEligibilityOperation.OR
-                    || quality.every(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
+                    || quality.some(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
                 && (index === 0 || info.set.goldenrange >= (index === 1 ? 65 : 75)),
             );
             const targets = [];
@@ -18517,7 +18517,7 @@
             const nationCounts = new Map();
             for (const item of owned) {
                 if (quality.length && challenge.eligibilityOperation !== SBCEligibilityOperation.OR
-                    && quality.some(({ values, scope }) => sbcInventoryGap(item.getTier(), Number(values[0]), scope))) continue;
+                    && !quality.some(({ values, scope }) => !sbcInventoryGap(item.getTier(), Number(values[0]), scope))) continue;
                 nationCounts.set(item.nationId, (nationCounts.get(item.nationId) ?? 0) + 1);
             }
             targets.push(...[...nationCounts].sort((left, right) => right[1] - left[1]).slice(0, 6)
