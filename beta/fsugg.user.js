@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.40
+// @version      27.0.10-beta.41
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.40";
+        const FSU_VERSION = "27.0.10-beta.41";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -19079,6 +19079,9 @@
                             id: raw.id,
                             completed: typeof obj.isCompleted === "function" ? !!obj.isCompleted() : null,
                             inProgress: typeof obj.isInProgress === "function" ? !!obj.isInProgress() : null,
+                            status: raw && typeof raw.status !== "undefined" ? raw.status : undefined,
+                            timesCompleted: raw && raw.timesCompleted,
+                            repeatable: raw && raw.repeatable,
                         };
                     };
                     LOG.debug("sbc", "每日 SBC 候选挑战清单", {
@@ -19093,6 +19096,12 @@
                     const chEntity = entityOf(picked);
                     // 无条件重新加载最新挑战：旧实例的 squad/状态会变 stale，不能只在缺 squad 时才加载。
                     const lc = await dailyObs(services.SBC.loadChallenge(picked));
+                    LOG.debug("sbc", "每日 SBC loadChallenge 返回", {
+                        set: set.id, repIdx: repIdx + 1, challenge: picked.id,
+                        success: lc.success, status: lc.status, timeout: !!lc.timeout,
+                        error: lc.error && String(lc.error), hasSquad: !!picked.squad,
+                        resKeys: lc && Object.keys(lc).slice(0, 12),
+                    });
                     if (!lc.success || !picked.squad) return { err: String(lc.status || "load") };
                     if (chEntity && typeof chEntity.update === "function") {
                         try { chEntity.update(picked); } catch (_) { }
@@ -19116,6 +19125,16 @@
                         }
                         set = got.freshSet || set;
                         let challenge = got.ch;
+                        // 上一次提交会消耗球员，后续 rep 的候选池必须用刷新后的库存，不能沿用档首快照，
+                        // 否则可能再次选到已离队/已入队的卡，导致后端保存被拒。
+                        if (rep > 0) {
+                            try {
+                                inventory = await events.readSbcClub(signal);
+                                storage = repositories.Item.getStorageItems() || [];
+                            } catch (err) {
+                                LOG.debug("sbc", "每日 SBC 刷新库存失败（沿用档首快照）", { err: String(err) });
+                            }
+                        }
                         status("daily.step.build");
                         const excluded = events.getSbcExcludedPlayers(events.getLockInventory(inventory.concat(storage)));
                         const owned = events.getItemBy(
@@ -19162,6 +19181,14 @@
                             set: set.id, challenge: challenge.id, slots: slots.length, meets: challenge.meetsRequirements(),
                         });
                         let sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                        const svDiag = (label) => ({
+                            set: set.id, challenge: challenge.id, attempt: label,
+                            status: sv.status, success: sv.success, timeout: !!sv.timeout,
+                            resKeys: sv && Object.keys(sv).slice(0, 12),
+                            errCode: sv.error && sv.error.code,
+                            errMsg: sv.error && String(sv.error.message || sv.error),
+                        });
+                        if (!sv.success) LOG.warn("sbc", "每日 SBC 保存响应诊断", svDiag("first"));
                         if (!sv.success && String(sv.status || "") === "404") {
                             // 挑战实例已失效：刷新仓库重新取最新实例，复用本档已解出的阵容重填后再保存一次。
                             LOG.warn("sbc", "保存 404，刷新仓库后重试一次", { set: set.id, challenge: challenge.id });
@@ -19173,12 +19200,13 @@
                                 challenge.squad.setPlayers(items.slice(), true);
                                 if (challenge.meetsRequirements()) {
                                     sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                                    if (!sv.success) LOG.warn("sbc", "每日 SBC 保存响应诊断", svDiag("retry"));
                                 }
                             }
                         }
                         if (!sv.success) {
                             stop = fy(["daily.stop.save", String(sv.status || "")]);
-                            LOG.warn("sbc", "每日 SBC 保存阵容失败", { set: set.id, challenge: challenge.id, status: sv.status });
+                            LOG.warn("sbc", "每日 SBC 保存阵容失败", { set: set.id, challenge: challenge.id, status: sv.status, errCode: sv.error && sv.error.code, errMsg: sv.error && String(sv.error.message || sv.error) });
                             break;
                         }
                         if (!challenge.canSubmit()) {
@@ -19202,7 +19230,7 @@
                         );
                         if (!sub.success) {
                             stop = fy(["daily.stop.submit", String(sub.status || (sub.error && sub.error.code) || "")]);
-                            LOG.warn("sbc", "每日 SBC 提交失败", { set: set.id, status: sub.status, code: sub.error && sub.error.code });
+                            LOG.warn("sbc", "每日 SBC 提交失败", { set: set.id, status: sub.status, code: sub.error && sub.error.code, errMsg: sub.error && String(sub.error.message || sub.error), resKeys: sub && Object.keys(sub).slice(0, 12) });
                             break;
                         }
                         sum.ok++;
