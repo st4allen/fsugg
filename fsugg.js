@@ -19050,7 +19050,7 @@
                 // 每一轮都先刷新 SBC 仓库，再取最新挑战实例：REFRESH SBC 提交成功后
                 // 本地仓库里的旧挑战实例会变 stale，直接复用旧 set 上的挑战会导致后续
                 // saveChallenge 返回 404。手动流程每次都重新进视图，等价于这一步刷新。
-                const reloadChallenge = async () => {
+                const reloadChallenge = async (repIdx) => {
                     let freshSet = set;
                     try {
                         await dailyObs(services.SBC.requestSets(), 15000);
@@ -19082,7 +19082,7 @@
                         };
                     };
                     LOG.debug("sbc", "每日 SBC 候选挑战清单", {
-                        set: set.id, rep: rep + 1, reqStatus, inventory: challenges.map(summarize),
+                        set: set.id, repIdx: repIdx + 1, reqStatus, inventory: challenges.map(summarize),
                     });
                     // 列表里可能残留已完成的旧实例，优先挑未完成的；状态读不到时保持原顺序。
                     const picked = challenges.find((raw) => {
@@ -19108,7 +19108,7 @@
                             events.changeLoadingText(step, `${set.name} #${rep + 1}`);
                         };
                         status("daily.step.list");
-                        const got = await reloadChallenge();
+                        const got = await reloadChallenge(rep);
                         if (!got.ch) {
                             stop = fy(["daily.stop.load", String(got.err)]);
                             LOG.warn("sbc", "每日 SBC 读取挑战失败", { set: set.id, rep: rep + 1, err: got.err });
@@ -19165,7 +19165,7 @@
                         if (!sv.success && String(sv.status || "") === "404") {
                             // 挑战实例已失效：刷新仓库重新取最新实例，复用本档已解出的阵容重填后再保存一次。
                             LOG.warn("sbc", "保存 404，刷新仓库后重试一次", { set: set.id, challenge: challenge.id });
-                            const got2 = await reloadChallenge();
+                            const got2 = await reloadChallenge(rep);
                             if (got2.ch) {
                                 set = got2.freshSet || set;
                                 challenge = got2.ch;

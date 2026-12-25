@@ -61,7 +61,10 @@ test("daily runner passes a plain string (not a key-array) to changeLoadingText"
 test("daily runner reloads the latest challenge instance for every rep, not once up front", () => {
     const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
     assert.match(runner, /const reloadChallenge = async/);
-    assert.match(runner, /await reloadChallenge\(\)/);
+    assert.match(runner, /await reloadChallenge\(rep\)/);
+    // 重载函数定义在 for 循环外，不能直接引用循环块级变量 rep（会 ReferenceError），只能用入参 repIdx
+    const reloadBody = block("const reloadChallenge = async", "return { ch, freshSet };");
+    assert.doesNotMatch(reloadBody, /\brep\b(?!Idx)/);
     // requestChallengesForSet lives inside the per-reload helper, reused each rep
     assert.match(runner, /requestChallengesForSet\(freshSet\)/);
     // 每轮先 requestSets 刷新仓库，避免拿到已失效的旧挑战实例
