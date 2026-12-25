@@ -171,3 +171,11 @@ test("daily tier classifier returns the right bucket for names", () => {
     assert.equal(f.silver, 1);
     assert.equal(f.gold, 2);
 });
+
+test("quality (bronze/silver/gold) is a grouped-count rule, not a per-card pre-filter", () => {
+    const solver = block("events.sbcInventorySearch = async", "events.fillSbcFromInventory");
+    // 不能在候选池阶段用 every 要求每张卡同时满足所有品质规则，否则混合要求会滤掉低 tier 卡
+    assert.doesNotMatch(solver, /quality\.every/);
+    // 评分阶段要为 PLAYER_QUALITY 按 tier 数量计 deficit
+    assert.match(solver, /case "PLAYER_QUALITY"/);
+});
