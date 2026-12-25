@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.10-beta.38
+// @version      27.0.10-beta.39
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.10-beta.38";
+        const FSU_VERSION = "27.0.10-beta.39";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -19064,18 +19064,40 @@
                     const req = await dailyObs(services.SBC.requestChallengesForSet(freshSet));
                     challenges = (req && req.data && req.data.challenges) || [];
                     reqStatus = String(req.status || "");
-                    if (!challenges.length) {
-                        try {
-                            challenges = Array.from(freshSet.getChallenges ? freshSet.getChallenges() : []);
-                        } catch (e) {
-                            LOG.debug("sbc", "读取缓存挑战列表失败", { err: String(e) });
-                        }
+                    let entities = [];
+                    try {
+                        entities = Array.from(freshSet.getChallenges ? freshSet.getChallenges() : []);
+                    } catch (e) {
+                        LOG.debug("sbc", "读取缓存挑战列表失败", { err: String(e) });
                     }
+                    if (!challenges.length) challenges = entities;
                     if (!challenges.length) return { err: reqStatus || "list" };
-                    const ch = challenges[0];
+                    const entityOf = (raw) => entities.find((e) => e && e.id === raw.id) || null;
+                    const summarize = (raw) => {
+                        const obj = entityOf(raw) || raw;
+                        return {
+                            id: raw.id,
+                            completed: typeof obj.isCompleted === "function" ? !!obj.isCompleted() : null,
+                            inProgress: typeof obj.isInProgress === "function" ? !!obj.isInProgress() : null,
+                        };
+                    };
+                    LOG.debug("sbc", "每日 SBC 候选挑战清单", {
+                        set: set.id, rep: rep + 1, reqStatus, inventory: challenges.map(summarize),
+                    });
+                    // 列表里可能残留已完成的旧实例，优先挑未完成的；状态读不到时保持原顺序。
+                    const picked = challenges.find((raw) => {
+                        const obj = entityOf(raw) || raw;
+                        if (typeof obj.isCompleted === "function") return !obj.isCompleted();
+                        return true;
+                    }) || challenges[0];
+                    const chEntity = entityOf(picked);
                     // 无条件重新加载最新挑战：旧实例的 squad/状态会变 stale，不能只在缺 squad 时才加载。
-                    const lc = await dailyObs(services.SBC.loadChallenge(ch));
-                    if (!lc.success || !ch.squad) return { err: String(lc.status || "load") };
+                    const lc = await dailyObs(services.SBC.loadChallenge(picked));
+                    if (!lc.success || !picked.squad) return { err: String(lc.status || "load") };
+                    if (chEntity && typeof chEntity.update === "function") {
+                        try { chEntity.update(picked); } catch (_) { }
+                    }
+                    const ch = chEntity || picked;
                     return { ch, freshSet };
                 };
                 for (let rep = 0; rep < left && !stop; rep++) {
@@ -19136,6 +19158,9 @@
                             break;
                         }
                         status("daily.step.submit");
+                        LOG.info("sbc", "每日 SBC 准备保存阵容", {
+                            set: set.id, challenge: challenge.id, slots: slots.length, meets: challenge.meetsRequirements(),
+                        });
                         let sv = await dailyObs(services.SBC.saveChallenge(challenge));
                         if (!sv.success && String(sv.status || "") === "404") {
                             // 挑战实例已失效：刷新仓库重新取最新实例，复用本档已解出的阵容重填后再保存一次。
