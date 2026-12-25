@@ -67,7 +67,7 @@ test("daily runner reloads the latest challenge instance for every rep, not once
     // 每轮先 requestSets 刷新仓库，避免拿到已失效的旧挑战实例
     assert.match(runner, /services\.SBC\.requestSets\(\)/);
     // 每轮都无条件 loadChallenge 刷新最新实例，不依赖旧 squad 是否存在
-    assert.match(runner, /await dailyObs\(services\.SBC\.loadChallenge\(ch\)\)/);
+    assert.match(runner, /await dailyObs\(services\.SBC\.loadChallenge\((?:ch|picked)\)\)/);
     assert.doesNotMatch(runner, /if \(!ch\.squad\)/);
 });
 
