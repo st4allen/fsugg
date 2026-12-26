@@ -200,6 +200,17 @@ rmdir "$release_check_dir"
 - **通道隔离**：Pages 站点根目录保持线上正式版镜像，beta 产物只发布到 CDN `beta/` 与 Pages `beta/`；正式版用户的 `@updateURL` 指向 CDN 正式版 meta，收不到 beta。已装 beta 的用户后续自动收新版 beta；切换频道需重装一次（同身份，`GM_*` 存储保留）。
 - **工作流**：`ci.yml` 的 `beta` 任务构建 `dist-beta/`，上传 prerelease，把 beta 副本推到 `cdn` 分支 `beta/` 并清 CDN 缓存，再镜像到 Pages `beta/`；`deploy-beta-pages` 任务负责部署。产物由 `scripts/build.mjs` 的 `CHANNEL=beta` 分支生成，只改版本号、三条更新路由和运行时常量。
 
+## Greasy Fork 渠道
+
+油叉（Greasy Fork）作为独立分发渠道，不参与 jsDelivr 自动更新链。
+
+- **构建产物**：发版时 `release.yml` 的 **Build Greasy Fork mirror** 步骤以 `CHANNEL=gf` 构建 `dist-gf/`，脚本头剥离 `@updateURL`／`@downloadURL`，并随 stable 一起回写 `cdn` 分支 `gf/` 子目录。从油叉安装的用户由油叉自身安装源负责更新，不再回拉 jsDelivr。
+- **后台绑定（首次上架一次性配置）**：在脚本管理后台把代码同步来源（Source code URL）填
+  <https://raw.githubusercontent.com/st4allen/fsugg/cdn/gf/fsugg.user.js>，同步类型选 **webhook**（仓库 push 触发，最即时）；后台未开放 webhook 时选 **automatic**（油叉定时轮询）。
+- **后续更新**：只要正式标签发布并回写 `cdn` 分支，油叉按绑定源拉到更高版本号即自动生成新版本，无需在 CI 里调用油叉接口。
+- **描述**：油叉详情描述在后台填写；脚本头 `@description` 为列表简介，三通道共用。
+- 油叉在大陆网络不可直连，后台绑定与首次验收需在本机浏览器完成；同步源是 raw 仓库地址，油叉服务器在海外拉取不受影响。
+
 ## 失败恢复与回滚
 
 | 情况 | 处理 |

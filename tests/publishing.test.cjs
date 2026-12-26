@@ -126,6 +126,24 @@ test("beta channel changes only version and update routing, and ships from the j
     }
 });
 
+test("greasy fork mirror strips third-party update routing and ships only the script", (t) => {
+    const f = fixture(t);
+    const result = f.build({ CHANNEL: "gf" });
+    assert.equal(result.status, 0, result.stderr);
+    const gfUser = f.read("dist-gf/fsugg.user.js");
+    const gfMeta = f.read("dist-gf/fsugg.meta.js");
+    for (const text of [gfUser, gfMeta]) {
+        assert.doesNotMatch(text, /^\/\/ @updateURL\s+/m);
+        assert.doesNotMatch(text, /^\/\/ @downloadURL\s+/m);
+    }
+    assert.match(gfMeta, /^\/\/ @name\s+FSUGG$/m);
+    assert.match(gfMeta, /^\/\/ @namespace\s+https:\/\/github\.com\/st4allen\/fsugg$/m);
+    assert.match(gfMeta, new RegExp(`^// @version\\s+${version.replace(/\./g, "\\.")}$`, "m"));
+    assert.ok(!fs.existsSync(path.join(f.directory, "dist")), "GF build must not write dist/");
+    assert.ok(!fs.existsSync(path.join(f.directory, "dist-beta")), "GF build must not write dist-beta/");
+    assert.ok(fs.existsSync(path.join(f.directory, "dist-gf/LICENSE")));
+});
+
 test("publishing rejects noncanonical or unsafe season.major.minor versions", (t) => {
     const f = fixture(t);
     const packageJson = JSON.parse(f.read("package.json"));

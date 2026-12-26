@@ -1,5 +1,6 @@
 /dist/
 /dist-beta/
+/dist-gf/
 /cdn-tree/
 /node_modules/
 .DS_Store

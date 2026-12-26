@@ -8,8 +8,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 
 // CHANNEL=stable -> tagged stable builds, existing behaviour, dist/
 // CHANNEL=beta   -> prerelease builds from main, beta update/download URLs, dist-beta/
+// CHANNEL=gf     -> Greasy Fork mirror, strips third-party update routing so
+//                   installs from GF follow the GF install source, dist-gf/
 const channel = (process.env.CHANNEL ?? "stable").trim().toLowerCase();
-if (channel !== "stable" && channel !== "beta") throw new Error(`Unknown CHANNEL: ${channel}`);
+if (channel !== "stable" && channel !== "beta" && channel !== "gf") throw new Error(`Unknown CHANNEL: ${channel}`);
 // jsDelivr serves files committed to the `cdn` branch (stable/ and beta/ subdirs).
 // Release assets and Pages remain mirrors/fallbacks; the userscript self-update
 // routing below points at the CDN channel.
@@ -84,9 +86,11 @@ if (/update\.greasyfork\.org/.test(source) || /data\["updateURL"\]/.test(source)
 
 // Beta builds rewrite exactly three metadata lines plus the runtime version constant,
 // then ship from the jsDelivr CDN beta channel so the channel can self-update.
+// The GF mirror strips the third-party update/download URL so installs from
+// Greasy Fork follow the GF install source instead of the jsDelivr channel.
 let outputSource = source;
 let outputVersion = version;
-const outputDirectory = channel === "beta" ? "dist-beta" : "dist";
+const outputDirectory = channel === "beta" ? "dist-beta" : channel === "gf" ? "dist-gf" : "dist";
 if (channel === "beta") {
     const betaVersion = (process.env.BETA_VERSION ?? "").trim();
     const betaMatch = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-beta\.([1-9]\d*)$/.exec(betaVersion);
@@ -122,11 +126,27 @@ if (channel === "beta") {
         throw new Error("Beta FSU_VERSION rewrite failed");
     }
 }
+if (channel === "gf") {
+    outputSource = source
+        .replace(/^\/\/ @updateURL\s+.*\r?\n/m, "")
+        .replace(/^\/\/ @downloadURL\s+.*\r?\n/m, "");
+    new Script(outputSource, { filename: "fsugg.user.js" });
+    const gfHeader = readHeader(outputSource);
+    const gfMetadata = parseMetadata(gfHeader);
+    if (gfMetadata.get("updateURL") || gfMetadata.get("downloadURL")) {
+        throw new Error("GF build must not carry a third-party update/download URL");
+    }
+    for (const key of ["name", "namespace", "version", "match", "require", "grant", "connect"]) {
+        if (JSON.stringify(gfMetadata.get(key)) !== JSON.stringify(metadata.get(key))) {
+            throw new Error(`GF build must not change @${key}`);
+        }
+    }
+}
 
 const outputHeader = readHeader(outputSource);
 const license = await readFile(resolve(root, "LICENSE"), "utf8");
 const files = new Map();
-if (channel === "beta") {
+if (channel === "beta" || channel === "gf") {
     files.set("fsugg.user.js", outputSource);
     files.set("fsugg.meta.js", `${outputHeader}\n`);
     files.set("LICENSE", license);
