@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.1-beta.48
-// @description  【FSUGG】 FSU 社区版 支持FC27
+// @version      27.1.1-beta.50
+// @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
 // @copyright    Modified and maintained by st4allen（主打心平气和）, 2026
