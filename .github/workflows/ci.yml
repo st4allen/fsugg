@@ -70,11 +70,11 @@ jobs:
             gh release create beta --prerelease --target main --title "FSUGG beta" \
               --notes "$notes" $assets
           fi
-      # Pages serves one atomic artifact. Mirror the currently live stable root
-      # so this deploy never pushes main-only WIP to stable users; the beta
-      # install copy lives under beta/ and is served with a JS MIME that TM
-      # recognizes. The script's @updateURL/@downloadURL point at the jsDelivr
-      # CDN beta channel; the release asset is only a fallback.
+      # Pages serves one atomic artifact. The stable root script files are
+      # pulled from the published `cdn` branch source (never main-only WIP);
+      # the beta install copy lives under beta/ and is served with a JS MIME
+      # that TM recognizes. The script's @updateURL/@downloadURL point at the
+      # jsDelivr CDN beta channel; the release asset is only a fallback.
       # jsDelivr only serves files committed to the repo tree (not release assets),
       # so mirror the beta build onto the `cdn` branch under beta/ for the CDN channel.
       - name: Publish beta to jsDelivr cdn branch
@@ -104,14 +104,25 @@ jobs:
           for f in fsugg.user.js fsugg.meta.js; do
             curl -fsS "https://purge.jsdelivr.net/gh/st4allen/fsugg@cdn/beta/${f}" || true
           done
-      - name: Assemble Pages mirror (stable root untouched, beta/ install copy)
+      - name: Assemble Pages mirror (stable root from cdn source, beta/ install copy)
         run: |
           set -euo pipefail
           mkdir -p pages-site/beta
+          # Stable script files come straight from the published `cdn` branch
+          # source (the same tree jsDelivr serves) instead of mirroring the
+          # currently-live Pages root, which can lag behind after a Release
+          # deploy and then push the old version back onto the site.
+          cdn="https://raw.githubusercontent.com/st4allen/fsugg/cdn/stable"
+          for f in fsugg.user.js fsugg.meta.js; do
+            curl -fsSL "$cdn/$f" -o "pages-site/$f"
+          done
+          # Static non-script files carry no version logic; keep serving them
+          # from the live site. LICENSE is taken from the checked-out source.
           base="https://st4allen.github.io/fsugg"
-          for f in fsugg.user.js fsugg.meta.js index.html index.en.html LICENSE SHA256SUMS; do
+          for f in index.html index.en.html SHA256SUMS; do
             curl -fsSL "$base/$f" -o "pages-site/$f"
           done
+          cp LICENSE pages-site/
           touch pages-site/.nojekyll
           cp dist-beta/fsugg.user.js dist-beta/fsugg.meta.js pages-site/beta/
       - uses: actions/configure-pages@v5
