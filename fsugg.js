@@ -5829,15 +5829,16 @@
                     }
 
                     //25.10 加入品质计算
+                    const qKey = i.kvPairs._collection.hasOwnProperty(
+                        SBCEligibilityKey.PLAYER_QUALITY,
+                    )
+                        ? SBCEligibilityKey.PLAYER_QUALITY
+                        : SBCEligibilityKey.PLAYER_LEVEL;
                     if (
-                        i.kvPairs._collection.hasOwnProperty(
-                            SBCEligibilityKey.PLAYER_QUALITY,
-                        )
+                        i.kvPairs._collection.hasOwnProperty(qKey)
                     ) {
                         qualityType =
-                            i.kvPairs._collection[
-                                SBCEligibilityKey.PLAYER_QUALITY
-                            ][0];
+                            i.kvPairs._collection[qKey][0];
                         isQuality = true;
                         if (qualityType == 1) {
                             baseRating = 45;
@@ -18514,7 +18515,7 @@
 
         events.readSbcInventoryConcepts = async (challenge, owned, signal) => {
             const rules = getSbcInventoryRules(challenge);
-            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
+            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY" || key === "PLAYER_LEVEL");
             const levels = ["bronze", "silver", "gold"].filter((level, index) =>
                 (challenge.eligibilityOperation === SBCEligibilityOperation.OR
                     || quality.some(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
@@ -18589,7 +18590,7 @@
             const thresholds = dimensions.map(([, id]) => services.Chemistry.getParameter(id).thresholds);
             const rules = getSbcInventoryRules(challenge);
             const mustRules = challenge.eligibilityOperation !== SBCEligibilityOperation.OR;
-            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
+            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY" || key === "PLAYER_LEVEL");
             // 品质（铜/银/金）是分组计数约束，不能在候选池阶段用 every 要求每张卡同时满足所有品质规则，
             // 否则混合要求（如 5 银 + 5 铜）会把低 tier 卡整批滤掉。品质交给 score 阶段按数量凑。
             const tierBucket = (item) => {
@@ -18624,7 +18625,7 @@
             const needsChemistry = rules.some(({ key }) => key === "CHEMISTRY_POINTS" || key === "ALL_PLAYERS_CHEMISTRY_POINTS");
             const knownRules = new Set(["TEAM_RATING", "PLAYER_COUNT", "CHEMISTRY_POINTS", "ALL_PLAYERS_CHEMISTRY_POINTS",
                 "SAME_NATION_COUNT", "SAME_LEAGUE_COUNT", "SAME_CLUB_COUNT", "NATION_COUNT", "LEAGUE_COUNT", "CLUB_COUNT",
-                "NATION_ID", "LEAGUE_ID", "CLUB_ID", "PLAYER_RARITY", "PLAYER_QUALITY", "PLAYER_MIN_OVR", "PLAYER_EXACT_OVR", "PLAYER_MAX_OVR"]);
+                "NATION_ID", "LEAGUE_ID", "CLUB_ID", "PLAYER_RARITY", "PLAYER_QUALITY", "PLAYER_LEVEL", "PLAYER_MIN_OVR", "PLAYER_EXACT_OVR", "PLAYER_MAX_OVR"]);
             const useNativeScore = rules.some(({ key }) => !knownRules.has(key)) || challenge.eligibilityOperation === SBCEligibilityOperation.OR;
             const pools = slots.map(({ position }) => needsChemistry || !ignorePosition ? rows.filter((row) => row.positions.includes(position)) : rows);
             if (!ignorePosition && pools.some((pool) => !pool.length)) return null;
@@ -18696,6 +18697,7 @@
                             if (count >= 0) deficit += 4 * gap(lineup.filter(({ item }) => values.includes(item.rareflag)).length, count, scope);
                             break;
                         case "PLAYER_QUALITY":
+                        case "PLAYER_LEVEL":
                             // target 为后端 tier 编码：1 铜(<=64) / 2 银(65-74) / 3 金(>=75)
                             if (count >= 0) deficit += 4 * gap(lineup.filter(({ item }) => {
                                 const t = item.rating <= 64 ? 1 : item.rating <= 74 ? 2 : 3;
