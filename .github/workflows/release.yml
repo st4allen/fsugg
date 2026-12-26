@@ -46,8 +46,12 @@ jobs:
               dist/fsugg.user.js dist/fsugg.meta.js dist/LICENSE dist/SHA256SUMS \
               --verify-tag --title "FSUGG $RELEASE_TAG" --generate-notes
           fi
+      - name: Build Greasy Fork mirror
+        run: CHANNEL=gf node scripts/build.mjs
       # jsDelivr serves committed repo files, not release assets: mirror the stable
       # build onto the `cdn` branch under stable/ for the CDN install/update channel.
+      # The `gf/` mirror strips the third-party update URL so Greasy Fork installs
+      # follow the GF install source.
       - name: Publish stable to jsDelivr cdn branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,17 +67,19 @@ jobs:
             git -C cdn-tree checkout --orphan cdn
             git -C cdn-tree rm -rf .
           fi
-          mkdir -p cdn-tree/stable
+          mkdir -p cdn-tree/stable cdn-tree/gf
           cp dist/fsugg.user.js dist/fsugg.meta.js cdn-tree/stable/
+          cp dist-gf/fsugg.user.js dist-gf/fsugg.meta.js cdn-tree/gf/
           git -C cdn-tree config user.name "github-actions[bot]"
           git -C cdn-tree config user.email "github-actions[bot]@users.noreply.github.com"
-          git -C cdn-tree add stable
+          git -C cdn-tree add stable gf
           git -C cdn-tree commit -m "publish stable ${SOURCE_SHA:0:7}" || echo "nothing to commit"
           git -C cdn-tree push origin cdn
       - name: Purge jsDelivr stable cache
         run: |
           for f in fsugg.user.js fsugg.meta.js; do
             curl -fsS "https://purge.jsdelivr.net/gh/st4allen/fsugg@cdn/stable/${f}" || true
+            curl -fsS "https://purge.jsdelivr.net/gh/st4allen/fsugg@cdn/gf/${f}" || true
           done
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -88,7 +94,6 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
