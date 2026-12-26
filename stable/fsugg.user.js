@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.9
-// @description  FSUGG - FSU Community Edition with FC27 Support
+// @version      27.1.0
+// @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
 // @copyright    Modified and maintained by st4allen（主打心平气和）, 2026
@@ -617,11 +617,12 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.9";
+        const FSU_VERSION = "27.1.0";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
         let logSeq = 0;
+        const onceSeen = new Set();
         const logSanitize = (text) =>
             String(text)
                 .replace(/\b[0-9a-f]{24,}\b/gi, "***")
@@ -650,6 +651,12 @@
                 return entry;
             },
             debug(mod, msg, ctx) {
+                return LOG.push("debug", mod, msg, ctx);
+            },
+            once(mod, msg, ctx, key) {
+                const onceKey = key || msg;
+                if (onceSeen.has(onceKey)) return null;
+                onceSeen.add(onceKey);
                 return LOG.push("debug", mod, msg, ctx);
             },
             info(mod, msg, ctx) {
@@ -728,6 +735,41 @@
             },
         };
         events.log = LOG;
+        // 一键复制日志：日志页与「支持 FSUGG」弹窗共用同一套导出/剪贴板逻辑
+        const copyLogsFallback = (text, done, fail) => {
+            try {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                const ok = document.execCommand("copy");
+                document.body.removeChild(ta);
+                if (ok) done();
+                else fail();
+            } catch (error) {
+                fail();
+            }
+        };
+        // silent=true 时不弹全局通知（用于弹窗内自行反馈），返回是否复制成功
+        events.copyLogs = (silent = false) =>
+            new Promise((resolve) => {
+                const text = LOG.export();
+                const done = () => {
+                    if (!silent) events.notice("log.copied", 0);
+                    resolve(true);
+                };
+                const fail = () => {
+                    if (!silent) events.notice("log.copyfail", 2);
+                    resolve(false);
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done).catch(() => copyLogsFallback(text, done, fail));
+                } else {
+                    copyLogsFallback(text, done, fail);
+                }
+            });
         LOG.info("boot", "日志系统已启动", { version: FSU_VERSION, max: LOG_MAX });
         events.createLoadingProgress = () => {
             const layer = getAppMain()._UINotificationLayer.getView();
@@ -1919,6 +1961,11 @@
                 "Fill with Duplicate Players",
             ],
             "set.sbc.records": ["选项记录", "選項記錄", "Option Records"],
+            "set.sbc.daily": [
+                "每日金银铜一键完成",
+                "每日金銀銅一鍵完成",
+                "Daily Bronze/Silver/Gold Auto-Complete",
+            ],
             "set.sbc.input": [
                 "信息输入检索",
                 "資訊輸入檢索",
@@ -2007,6 +2054,30 @@
                 "目前條件下無超額≤20分方案，採用超額最小方案：已選 %1 張，積分 %2 / %3，超額 %4 分，未提交。",
                 "No selection within 20 surplus points under current constraints. Using minimum surplus: %1 cards, %2 / %3 points (+%4). Not submitted.",
             ],
+            "daily.tab": ["每日", "每日", "Daily"],
+            "daily.btn": ["一键完成", "一鍵完成", "Complete all"],
+            "daily.bar.todo": ["今天还有 %1 个没做完，按 铜→银→金 顺序完成，交完即开对应奖励包", "今天還有 %1 個沒做完，按 銅→銀→金 順序完成，交完即開對應獎勵包", "%1 daily SBC(s) left. Runs bronze → silver → gold, opening each reward pack after submission"],
+            "daily.bar.done": ["今日每日 SBC 已全部完成", "今日每日 SBC 已全部完成", "All daily SBCs are done today"],
+            "daily.panel.title": ["一键完成每日 SBC", "一鍵完成每日 SBC", "Complete daily SBCs"],
+            "daily.panel.order": ["顺序：%1", "順序：%1", "Order: %1"],
+            "daily.start": ["开始", "開始", "Start"],
+            "daily.running": ["进行中…", "進行中…", "Running…"],
+            "daily.goldopt": ["金卡奖励包也自动开（默认不开）", "金卡獎勵包也自動開（預設不開）", "Also open Gold reward packs (off by default)"],
+            "daily.step.build": ["算阵容", "算陣容", "building squad"],
+            "daily.step.submit": ["提交", "提交", "submitting"],
+            "daily.step.pack": ["开奖励包", "開獎勵包", "opening pack"],
+            "daily.summary": ["完成 %1/%2 次，开 %3 个包，用 %4 张卡，开出 %5 张卡", "完成 %1/%2 次，開 %3 個包，用 %4 張卡，開出 %5 張卡", "%1/%2 done, %3 pack(s) opened, %4 cards used, %5 cards opened"],
+            "daily.stop.inventory": ["库存凑不齐合规阵容", "庫存湊不齊合規陣容", "no valid squad from inventory"],
+            "daily.stop.load": ["读取挑战失败：%1", "讀取挑戰失敗：%1", "could not load challenge: %1"],
+            "daily.stop.save": ["保存阵容失败：%1", "儲存陣容失敗：%1", "could not save squad: %1"],
+            "daily.stop.submit": ["提交失败：%1", "提交失敗：%1", "submit failed: %1"],
+            "daily.stop.closed": ["面板已关闭，已停下", "面板已關閉，已停下", "panel closed, stopped"],
+            "daily.stop.nopack": ["未找到对应奖励包", "未找到對應獎勵包", "reward pack not found"],
+            "daily.stop.error": ["执行异常，已停下（详见日志）", "執行異常，已停下（詳見日誌）", "unexpected error, stopped (see logs)"],
+            "daily.none": ["没有可做的每日 SBC", "沒有可做的每日 SBC", "No daily SBC available"],
+            "daily.bar.running": ["进行中：%1（第 %2/%3 次）· %4", "進行中：%1（第 %2/%3 次）· %4", "Running: %1 (rep %2/%3) · %4"],
+            "daily.step.inventory": ["读取库存", "讀取庫存", "reading inventory"],
+            "daily.step.list": ["读取挑战", "讀取挑戰", "loading challenge"],
             "notice.templateload": [
                 "读取SBC方案并比价中 请稍后",
                 "讀取SBC方案並比價中 請稍後",
@@ -2160,14 +2231,24 @@
             "tile.projecttitle": ["一起改进", "一起改進", "Improve together"],
             "tile.projecttext": ["欢迎报告问题，贡献想法和代码。", "歡迎回報問題、貢獻程式碼、改進功能。", "Welcome bug reports, code contributions and feature improvements."],
             "tile.tutorialtitle": ["支持FSUGG", "支持FSUGG", "Support FSUGG"],
-            "tile.tutorialtext": ["查看教程、关注账号或赞赏作者", "查看教程、關注帳號或贊賞作者", "Tutorials, social links, and donations"],
+            "tile.tutorialtext": ["关注账号或赞赏作者", "關注帳號或讚賞作者", "Follow social links or sponsor"],
             "support.title": ["支持 FSUGG", "支持 FSUGG", "Support FSUGG"],
-            "support.bilibili": ["B站视频教程", "B站影片教學", "Bilibili tutorial"],
-            "support.bilibiliDesc": ["跟着视频了解 FSUGG 用法", "跟著影片了解 FSUGG 用法", "Learn FSUGG with video tutorials"],
-            "support.douyin": ["抖音账号", "抖音帳號", "Douyin"],
-            "support.douyinDesc": ["关注最新动态与更新", "關注最新動態與更新", "Follow the latest updates"],
+            "support.section.feedback": ["反馈与贡献", "回饋與貢獻", "Feedback & Contribute"],
+            "support.section.social": ["关注账号，订阅插件更新", "關注帳號，訂閱插件更新", "Follow & subscribe to updates"],
+            "support.report": ["报告错误", "回報錯誤", "Report a bug"],
+            "support.reportDesc": ["先复制日志，再到 Issues 附上复现步骤", "先複製日誌，再到 Issues 附上重現步驟", "Copy the log, then open an issue with steps to reproduce"],
+            "support.copyLog": ["一键复制日志", "一鍵複製日誌", "Copy log"],
+            "support.issue": ["去 Issues 反馈", "去 Issues 回饋", "Open an issue"],
+            "support.suggest": ["功能建议", "功能建議", "Feature request"],
+            "support.suggestDesc": ["想到新功能或改进，欢迎到 Issues 提议", "想到新功能或改進，歡迎到 Issues 提議", "Suggest a feature or improvement on Issues"],
+            "support.pr": ["提交 PR", "提交 PR", "Send a pull request"],
+            "support.prDesc": ["提交兼容修复，或补充新功能", "提交兼容修復，或補充新功能", "Fix compatibility issues or add new features"],
+            "support.bilibili": ["B站", "B站", "Bilibili"],
+            "support.bilibiliDesc": ["B站主页", "B站主頁", "Bilibili profile"],
+            "support.douyin": ["抖音", "抖音", "Douyin"],
+            "support.douyinDesc": ["抖音主页", "抖音主頁", "Douyin profile"],
             "support.sponsor": ["赞赏作者", "讚賞作者", "Sponsor author"],
-            "support.sponsorDesc": ["前往 GitHub 仓库支持开源", "前往 GitHub 倉庫支持開源", "Support the open-source project on GitHub"],
+            "support.sponsorDesc": ["自愿赞赏，支持项目维护", "自願讚賞，支持項目維護", "Optional sponsor to support maintenance"],
             "notice.viewnotready": ["页面尚未准备好，请返回后重试。", "頁面尚未準備好，請返回後重試。", "The page is not ready. Go back and try again."],
             "set.sbc.cback": [
                 "假想球员购买自动分配",
@@ -3547,7 +3628,7 @@
         events.externalRequest = (method, url, body, cType, timeout) => {
             //27.0.5 futbin.org 接口已下线，默认直接返回空数据，既不发请求也不弹提示
             if (!info.futbinEnabled && _.isString(url) && url.indexOf("futbin.org") !== -1) {
-                LOG.debug("net", "跳过已下线的 futbin 接口", { path: LOG.path(url) });
+                LOG.once("net", "跳过已下线的 futbin 接口", { path: LOG.path(url) }, "futbin-offline");
                 return Promise.resolve('{"data":[]}');
             }
             const startedAt = Date.now();
@@ -4214,20 +4295,7 @@
             if (!this._generated) {
                 call.view.login.call(this, ...args);
 
-                let locale = services.Localization.locale;
-                if (locale.language == "zh") {
-                    info.language = locale.variant == "Hans" ? 0 : 1;
-                }
-                const version = typeof GM_info !== "undefined" && GM_info.script?.version;
-                const loadedText = version
-                    ? ["notice.succeededVersion", version]
-                    : "notice.succeeded";
-                let psBtn = events.createElementWithConfig("div", {
-                    textContent: fy(loadedText),
-                    style: {
-                        color: "#36b84b",
-                    },
-                });
+                events.syncLanguage();
 
                 //读取是否有futgg接口
                 const apiProxy = GM_getValue("apiproxy");
@@ -4301,10 +4369,6 @@
                         });
                     }
                 }
-
-                this._linkGettingStarted
-                    .getRootElement()
-                    .parentNode.appendChild(psBtn);
             }
         };
         //24.15 底层界面展示
@@ -5764,15 +5828,16 @@
                     }
 
                     //25.10 加入品质计算
+                    const qKey = i.kvPairs._collection.hasOwnProperty(
+                        SBCEligibilityKey.PLAYER_QUALITY,
+                    )
+                        ? SBCEligibilityKey.PLAYER_QUALITY
+                        : SBCEligibilityKey.PLAYER_LEVEL;
                     if (
-                        i.kvPairs._collection.hasOwnProperty(
-                            SBCEligibilityKey.PLAYER_QUALITY,
-                        )
+                        i.kvPairs._collection.hasOwnProperty(qKey)
                     ) {
                         qualityType =
-                            i.kvPairs._collection[
-                                SBCEligibilityKey.PLAYER_QUALITY
-                            ][0];
+                            i.kvPairs._collection[qKey][0];
                         isQuality = true;
                         if (qualityType == 1) {
                             baseRating = 45;
@@ -7507,6 +7572,7 @@
             const newList = _.orderBy(e, (item) => item.isComplete(), "asc");
             call.task.sbcT.call(this, newList, t);
             this.sbcSetTiles.forEach(events.updateQuickSbcTileSafely);
+            events.dailyBar(this, e);
             const playerArray = this.sbcSetTiles
                 .filter((set) => set.data.awards.length && set.data.awards[0].isItem)
                 .map((set) => set.data.awards[0].item);
@@ -9236,146 +9302,146 @@
             return t;
         };
 
-        //27.0.9 支持 FSUGG 弹窗：教程 / 账号 / 赞赏作者
-        events.openSupportModal = () => {
-            const old = document.getElementById("fsugg-support-modal");
+        //27.0.10 一起改进=反馈贡献弹窗；支持 FSUGG=关注账号 / 赞赏弹窗
+        const SUPPORT_LINKS = {
+            ISSUES: "https://github.com/st4allen/fsugg/issues",
+            PULLS: "https://github.com/st4allen/fsugg/pulls",
+            SPONSOR:
+                "https://github.com/st4allen/fsugg/blob/main/docs/misc/sponsor.md",
+            BILIBILI: "https://space.bilibili.com/278129481",
+            DOUYIN: "https://v.douyin.com/lhZ2aZ0g2PE/",
+        };
+        const openUrl = (url) =>
+            GM_openInTab(url, { active: true, insert: true, setParent: true });
+
+        const openSupportShell = (modalId, titleKey) => {
+            const old = document.getElementById(modalId);
             if (old) old.remove();
-
-            const entries = [
-                {
-                    key: "bilibili",
-                    url: "https://space.bilibili.com/278129481",
-                    color: "#fb7299",
-                },
-                {
-                    key: "douyin",
-                    url: "https://www.douyin.com",
-                    color: "#25f4ee",
-                },
-                {
-                    key: "sponsor",
-                    url: "https://github.com/st4allen/fsugg",
-                    color: "#e8c273",
-                },
-            ];
-
-            const backdrop = events.createElementWithConfig("div", {
-                id: "fsugg-support-modal",
-            });
+            const backdrop = events.createElementWithConfig("div", { id: modalId });
             backdrop.style.cssText =
                 "position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,12,20,.72);font-family:UltimateTeamCondensed,ui-sans-serif,system-ui,sans-serif;";
-
-            const card = events.createElementWithConfig("div", {
-                className: "fsu-support-card",
-            });
+            const card = events.createElementWithConfig("div", { className: "fsu-support-card" });
             card.style.cssText =
-                "width:min(420px,92vw);background:linear-gradient(160deg,#1d2834 0%,#141c26 100%);border:1px solid rgba(232,194,115,.28);border-radius:16px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.55);color:#f0f4f8;";
-
+                "box-sizing:border-box;width:min(420px,92vw);background:linear-gradient(160deg,#1d2834 0%,#141c26 100%);border:1px solid rgba(232,194,115,.28);border-radius:16px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.55);color:#f0f4f8;";
             const head = events.createElementWithConfig("div", {
-                style: {
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "12px",
-                },
+                style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" },
             });
             const title = events.createElementWithConfig("div", {
-                textContent: fy("support.title"),
-                style: {
-                    fontWeight: 700,
-                    fontSize: "17px",
-                    color: "#e8c273",
-                    letterSpacing: ".4px",
-                },
+                textContent: fy(titleKey),
+                style: { fontWeight: 700, fontSize: "17px", color: "#e8c273", letterSpacing: ".4px" },
             });
             const close = events.createElementWithConfig("button", {
                 textContent: "×",
                 style: {
-                    flex: "0 0 auto",
-                    width: "30px",
-                    height: "30px",
-                    lineHeight: "1",
-                    border: "1px solid rgba(255,255,255,.12)",
-                    borderRadius: "8px",
-                    background: "rgba(255,255,255,.06)",
-                    color: "#c9d4de",
-                    fontSize: "18px",
-                    cursor: "pointer",
+                    flex: "0 0 auto", width: "30px", height: "30px", lineHeight: "1",
+                    border: "1px solid rgba(255,255,255,.12)", borderRadius: "8px",
+                    background: "rgba(255,255,255,.06)", color: "#c9d4de", fontSize: "18px", cursor: "pointer",
                 },
             });
             head.appendChild(title);
             head.appendChild(close);
             card.appendChild(head);
-
-            entries.forEach((entry) => {
-                const row = events.createElementWithConfig("button", {
-                    className: "fsu-support-row",
-                });
-                row.style.cssText =
-                    "display:flex;align-items:center;gap:13px;width:100%;margin-top:14px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
-                const dot = events.createElementWithConfig("span", {
-                    style: {
-                        width: "10px",
-                        height: "10px",
-                        borderRadius: "50%",
-                        background: entry.color,
-                        flex: "0 0 auto",
-                    },
-                });
-                const text = events.createElementWithConfig("span", {
-                    style: { flex: "1", minWidth: "0" },
-                });
-                const t1 = events.createElementWithConfig("span", {
-                    textContent: fy(`support.${entry.key}`),
-                    style: { display: "block", fontWeight: 600, fontSize: "14px" },
-                });
-                const t2 = events.createElementWithConfig("span", {
-                    textContent: fy(`support.${entry.key}Desc`),
-                    style: {
-                        display: "block",
-                        marginTop: "3px",
-                        fontSize: "12px",
-                        color: "#9fb0c0",
-                    },
-                });
-                text.appendChild(t1);
-                text.appendChild(t2);
-                const arrow = events.createElementWithConfig("span", {
-                    textContent: "›",
-                    style: {
-                        color: "#8fa1b3",
-                        fontSize: "18px",
-                        flex: "0 0 auto",
-                    },
-                });
-                row.appendChild(dot);
-                row.appendChild(text);
-                row.appendChild(arrow);
-                row.addEventListener("click", () => {
-                    GM_openInTab(entry.url, {
-                        active: true,
-                        insert: true,
-                        setParent: true,
-                    });
-                });
-                card.appendChild(row);
-            });
-
             backdrop.appendChild(card);
             document.body.appendChild(backdrop);
-
-            const onKey = (e) => {
-                if (e.key === "Escape") closeModal();
-            };
             const closeModal = () => {
                 document.removeEventListener("keydown", onKey);
                 backdrop.remove();
             };
+            const onKey = (e) => { if (e.key === "Escape") closeModal(); };
             close.addEventListener("click", closeModal);
-            backdrop.addEventListener("click", (e) => {
-                if (e.target === backdrop) closeModal();
-            });
+            backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeModal(); });
             document.addEventListener("keydown", onKey);
+            return { card, closeModal };
+        };
+
+        const rowCss =
+            "box-sizing:border-box;display:flex;align-items:center;gap:13px;width:100%;margin-top:12px;padding:14px 15px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:inherit;text-align:left;cursor:pointer;appearance:none;-webkit-appearance:none;";
+        const sectionTitle = (card, key) => {
+            const el = events.createElementWithConfig("div", {
+                textContent: fy(key),
+                style: { marginTop: "16px", fontSize: "12px", fontWeight: 700, color: "#8fa1b3", letterSpacing: ".5px" },
+            });
+            card.appendChild(el);
+        };
+        const linkRow = (card, labelKey, descKey, url, color) => {
+            const row = events.createElementWithConfig("button", { className: "fsu-support-row" });
+            row.style.cssText = rowCss;
+            const dot = events.createElementWithConfig("span", {
+                style: { width: "10px", height: "10px", borderRadius: "50%", background: color, flex: "0 0 auto" },
+            });
+            const text = events.createElementWithConfig("span", { style: { flex: "1", minWidth: "0" } });
+            text.appendChild(events.createElementWithConfig("span", {
+                textContent: fy(labelKey), style: { display: "block", fontWeight: 600, fontSize: "14px" },
+            }));
+            text.appendChild(events.createElementWithConfig("span", {
+                textContent: fy(descKey), style: { display: "block", marginTop: "3px", fontSize: "12px", color: "#9fb0c0" },
+            }));
+            const arrow = events.createElementWithConfig("span", {
+                textContent: "›", style: { color: "#8fa1b3", fontSize: "18px", flex: "0 0 auto" },
+            });
+            row.appendChild(dot);
+            row.appendChild(text);
+            row.appendChild(arrow);
+            row.addEventListener("click", () => openUrl(url));
+            card.appendChild(row);
+            return row;
+        };
+
+        // 一起改进：报告错误 / 功能建议 / 提交 PR
+        events.openFeedbackModal = () => {
+            const { card } = openSupportShell("fsugg-feedback-modal", "support.section.feedback");
+
+            const report = events.createElementWithConfig("div", { className: "fsu-support-row" });
+            report.style.cssText = rowCss + "flex-direction:column;align-items:stretch;gap:10px;";
+            const reportHead = events.createElementWithConfig("div", { style: { display: "flex", alignItems: "center", gap: "13px" } });
+            const reportDot = events.createElementWithConfig("span", {
+                style: { width: "10px", height: "10px", borderRadius: "50%", background: "#d31332", flex: "0 0 auto" },
+            });
+            const reportText = events.createElementWithConfig("span", { style: { flex: "1", minWidth: "0" } });
+            reportText.appendChild(events.createElementWithConfig("span", {
+                textContent: fy("support.report"), style: { display: "block", fontWeight: 600, fontSize: "14px" },
+            }));
+            reportText.appendChild(events.createElementWithConfig("span", {
+                textContent: fy("support.reportDesc"), style: { display: "block", marginTop: "3px", fontSize: "12px", color: "#9fb0c0" },
+            }));
+            reportHead.appendChild(reportDot);
+            reportHead.appendChild(reportText);
+            const actions = events.createElementWithConfig("div", { style: { boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "10px", width: "100%" } });
+            const mkAction = (labelKey) => {
+                const btn = events.createElementWithConfig("button", { textContent: fy(labelKey) });
+                btn.style.cssText =
+                    "box-sizing:border-box;width:100%;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
+                return btn;
+            };
+            const copyBtn = mkAction("support.copyLog");
+            copyBtn.addEventListener("click", async () => {
+                const ok = await events.copyLogs(true);
+                copyBtn.textContent = ok ? fy("log.copied") : fy("log.copyfail");
+                copyBtn.style.color = ok ? "#36b84b" : "#fd7254";
+                setTimeout(() => {
+                    copyBtn.textContent = fy("support.copyLog");
+                    copyBtn.style.color = "";
+                }, 2200);
+            });
+            const issueBtn = mkAction("support.issue");
+            issueBtn.addEventListener("click", () => openUrl(SUPPORT_LINKS.ISSUES));
+            actions.appendChild(copyBtn);
+            actions.appendChild(issueBtn);
+            report.appendChild(reportHead);
+            report.appendChild(actions);
+            card.appendChild(report);
+
+            linkRow(card, "support.suggest", "support.suggestDesc", SUPPORT_LINKS.ISSUES, "#78a6ff");
+            linkRow(card, "support.pr", "support.prDesc", SUPPORT_LINKS.PULLS, "#36b84b");
+        };
+
+        // 支持 FSUGG：关注账号（B站 / 抖音）+ 赞赏作者
+        events.openSupportModal = () => {
+            const { card } = openSupportShell("fsugg-support-modal", "support.title");
+            sectionTitle(card, "support.section.social");
+            linkRow(card, "support.bilibili", "support.bilibiliDesc", SUPPORT_LINKS.BILIBILI, "#fb7299");
+            linkRow(card, "support.douyin", "support.douyinDesc", SUPPORT_LINKS.DOUYIN, "#25f4ee");
+            linkRow(card, "support.sponsor", "support.sponsorDesc", SUPPORT_LINKS.SPONSOR, "#e8c273");
         };
 
         //26.04 默契球员读取
@@ -9921,7 +9987,7 @@
                 this._fsuProject = events.createTile(
                     fy("tile.projecttitle"),
                     fy("tile.projecttext"),
-                    () => GM_openInTab("https://github.com/st4allen/fsugg", { active: true, insert: true, setParent: true }),
+                    () => events.openFeedbackModal(),
                 );
                 this._fsuSet.__root.after(this._fsuProject.__root);
                 this._fsuTutorial = events.createTile(
@@ -10906,6 +10972,13 @@
             #NotificationLayer .Notification.fsu-roster-fail-notice .btn-standard { max-width: 12rem; }
         `);
         GM_addStyle(`
+            .fsu-daily-bar { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .5rem 1rem; padding: .5rem .75rem; background: #1c2b33; border: 1px solid #65d8ce; border-radius: .6rem; }
+            .fsu-daily-bar-text { flex: 1 1 auto; min-width: 0; font-size: .82rem; line-height: 1.3; color: #e7fffb; white-space: normal; overflow-wrap: anywhere; }
+            .fsu-daily-bar > button.btn-standard { flex: 0 0 auto; width: auto; min-width: 5.5rem; white-space: nowrap; }
+            .fsu-daily-opt { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; font-size: .9rem; color: #f2f2f2; }
+            .fsu-daily-opt input { width: 1rem; height: 1rem; }
+        `);
+        GM_addStyle(`
             button.currency.call-to-action.fsu-challengefastbtn.fsu-quick-sbc-button {
                 box-sizing: border-box; display: flex; flex-direction: column;
                 align-items: center; justify-content: center; gap: .2rem;
@@ -11504,8 +11577,18 @@
             return line;
         };
 
+        //根据 EA 当前语言同步三语下标：zh-Hans→0、zh-Hant→1，其余保持默认英文(2)
+        events.syncLanguage = () => {
+            try {
+                const locale = services.Localization.locale;
+                if (locale.language == "zh") {
+                    info.language = locale.variant == "Hans" ? 0 : 1;
+                }
+            } catch (_) {}
+        };
         //顶部 FC27 品牌条旁的版本徽标：外层壳层持久存在，切换视图不重建
         events.ensureHeaderBadge = () => {
+            events.syncLanguage();
             const header = document.querySelector(".fc-header-view");
             if (!header) return;
             const old = document.getElementById("fsugg-version-badge");
@@ -11946,46 +12029,7 @@
             this._list.replaceChildren(frag);
         };
         fsuLogSV.prototype.copyAll = function () {
-            const text = LOG.export();
-            const done = () => events.notice(fy("log.copied"), 0);
-            const fail = () => {
-                try {
-                    const range = document.createRange();
-                    range.selectNodeContents(this._list);
-                    const sel = window.getSelection();
-                    sel.removeAllRanges();
-                    sel.addRange(range);
-                } catch (error) {
-                    LOG.warn("log", "复制失败且无法选中文本", {
-                        error: String(error?.message || error),
-                    });
-                }
-                events.notice(fy("log.copyfail"), 2);
-            };
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard
-                    .writeText(text)
-                    .then(done)
-                    .catch(() => this.copyFallback(text, done, fail));
-            } else {
-                this.copyFallback(text, done, fail);
-            }
-        };
-        fsuLogSV.prototype.copyFallback = function (text, done, fail) {
-            try {
-                const ta = document.createElement("textarea");
-                ta.value = text;
-                ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
-                document.body.appendChild(ta);
-                ta.focus();
-                ta.select();
-                const ok = document.execCommand("copy");
-                document.body.removeChild(ta);
-                if (ok) done();
-                else fail();
-            } catch (error) {
-                fail();
-            }
+            events.copyLogs();
         };
         const fsuLogC = function () {
             EAViewController.call(this);
@@ -12013,6 +12057,9 @@
             if (!b.hasOwnProperty("card_style")) {
                 b["card_style"] = 2;
             }
+            // 每日金银铜一键完成：正式版暂不开放，设置页开关已隐藏，配置强制关闭，
+            // 即使用户在 beta 阶段存过 true 也不再生效；功能代码路径保留，后续可重新开放。
+            b["sbc_daily"] = false;
             for (let n in info.setfield) {
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;
@@ -12789,6 +12836,11 @@
                 }
             });
             events.loadPlayerInfo(playerlist);
+            const filled = playerlist.filter(Boolean).length;
+            LOG.debug("sbc", "一键填充·落槽结果", {
+                challenge: challenge && challenge.id, submitted: list.length,
+                filled, spare: substitute.length, emptySlots: playerlist.length - filled,
+            });
             events.saveSquad(challenge, challenge.squad, playerlist, []);
             //events.hideLoader();
             events.saveOldSquad(challenge.squad, false);
@@ -18462,10 +18514,10 @@
 
         events.readSbcInventoryConcepts = async (challenge, owned, signal) => {
             const rules = getSbcInventoryRules(challenge);
-            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
+            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY" || key === "PLAYER_LEVEL");
             const levels = ["bronze", "silver", "gold"].filter((level, index) =>
                 (challenge.eligibilityOperation === SBCEligibilityOperation.OR
-                    || quality.every(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
+                    || quality.some(({ values, scope }) => !sbcInventoryGap(index + 1, Number(values[0]), scope)))
                 && (index === 0 || info.set.goldenrange >= (index === 1 ? 65 : 75)),
             );
             const targets = [];
@@ -18477,7 +18529,7 @@
             const nationCounts = new Map();
             for (const item of owned) {
                 if (quality.length && challenge.eligibilityOperation !== SBCEligibilityOperation.OR
-                    && quality.some(({ values, scope }) => sbcInventoryGap(item.getTier(), Number(values[0]), scope))) continue;
+                    && !quality.some(({ values, scope }) => !sbcInventoryGap(item.getTier(), Number(values[0]), scope))) continue;
                 nationCounts.set(item.nationId, (nationCounts.get(item.nationId) ?? 0) + 1);
             }
             targets.push(...[...nationCounts].sort((left, right) => right[1] - left[1]).slice(0, 6)
@@ -18485,6 +18537,10 @@
             const uniqueTargets = [...new Map(targets.map((target) => [JSON.stringify(target), target])).values()].slice(0, 9);
             const rareflags = events.ignorePlayerToCriteria({}).rareflag;
             const queries = uniqueTargets.flatMap((target) => levels.map((level) => ({ ...target, level })));
+            LOG.debug("sbc", "概念兜底开始", {
+                challenge: challenge.id, owned: owned.length, levels, targets: uniqueTargets.length, queries: queries.length,
+                quality: quality.map((q) => ({ values: q.values, scope: q.scope, count: q.count })),
+            });
             const results = new Map();
             const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
             let successes = 0;
@@ -18506,13 +18562,24 @@
             }
             signal.throwIfAborted();
             if (!successes && lastError) throw lastError;
-            return sbcConceptCandidates([...results.values()], owned);
+            const conceptCandidates = sbcConceptCandidates([...results.values()], owned);
+            LOG.debug("sbc", "概念兜底结束", {
+                challenge: challenge.id, successes, rawConcepts: results.size, conceptCandidates: conceptCandidates.length,
+                lastError: lastError && String(lastError && lastError.message || lastError),
+            });
+            return conceptCandidates;
         };
 
         events.sbcInventorySearch = async (challenge, players, signal, budget = 6500, { ignorePosition = true, preferredIds = new Set(), minimizeConcepts = false } = {}) => {
             const squad = challenge.squad;
             const slots = squad.getNonBrickSlots().map((slot) => ({ index: slot.index, position: slot.position.typeId }));
-            if (!slots.length || players.length < slots.length) return null;
+            if (!slots.length || players.length < slots.length) {
+                LOG.debug("sbc", "求解器入口中止：槽位或候选不足", {
+                    challenge: challenge && challenge.id, slots: slots.length, players: players.length,
+                    reason: !slots.length ? "no_slots" : "fewer_than_slots",
+                });
+                return null;
+            }
             const virtual = events.createVirtualChallenge(challenge);
             const original = squad.getPlayers().map((slot) => slot.getItem());
             const slotIndices = new Set(slots.map((slot) => slot.index));
@@ -18522,18 +18589,42 @@
             const thresholds = dimensions.map(([, id]) => services.Chemistry.getParameter(id).thresholds);
             const rules = getSbcInventoryRules(challenge);
             const mustRules = challenge.eligibilityOperation !== SBCEligibilityOperation.OR;
-            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY");
-            const rows = players.filter((item) => !reserved.has(item.databaseId) && (!mustRules
-                || quality.every(({ values, scope }) => !sbcInventoryGap(item.getTier(), Number(values[0]), scope)))).map((item) => ({
+            const quality = rules.filter(({ key }) => key === "PLAYER_QUALITY" || key === "PLAYER_LEVEL");
+            // 品质（铜/银/金）是分组计数约束，不能在候选池阶段用 every 要求每张卡同时满足所有品质规则，
+            // 否则混合要求（如 5 银 + 5 铜）会把低 tier 卡整批滤掉。品质交给 score 阶段按数量凑。
+            const tierBucket = (item) => {
+                const r = item.rating;
+                if (r <= 64) return "bronze";
+                if (r <= 74) return "silver";
+                return "gold";
+            };
+            const ownedByTier = players.reduce((acc, item) => { acc[tierBucket(item)] = (acc[tierBucket(item)] || 0) + 1; return acc; }, {});
+            LOG.debug("sbc", "求解器规则明细", {
+                challenge: challenge.id,
+                name: String(challenge.name || ""),
+                operation: challenge.eligibilityOperation,
+                ignorePosition, minimizeConcepts, goldenrange: info.set.goldenrange,
+                rules: rules.map((r) => ({ key: r.key, values: r.values, scope: r.scope, count: r.count })),
+                ownedByTier, players: players.length,
+            });
+            const rows = players.filter((item) => !reserved.has(item.databaseId)).map((item) => ({
                 item,
                 groups: dimensions.map(([field]) => field === "teamId" ? chemistry.normalizeClubId(item[field]) : item[field]),
                 positions: item.possiblePositions ?? [],
             }));
-            if (new Set(rows.map(({ item }) => item.databaseId)).size < slots.length) return null;
+            const rowUnique = new Set(rows.map(({ item }) => item.databaseId)).size;
+            if (!rows.length || rowUnique < slots.length) {
+                LOG.debug("sbc", "SBC 求解候选池不足", {
+                    challenge: challenge.id, players: players.length, rows: rows.length,
+                    unique: rowUnique, slots: slots.length, reserved: reserved.size,
+    concepts: rows.filter(({ item }) => item.concept).length, ownedByTier,
+                });
+                return null;
+            }
             const needsChemistry = rules.some(({ key }) => key === "CHEMISTRY_POINTS" || key === "ALL_PLAYERS_CHEMISTRY_POINTS");
             const knownRules = new Set(["TEAM_RATING", "PLAYER_COUNT", "CHEMISTRY_POINTS", "ALL_PLAYERS_CHEMISTRY_POINTS",
                 "SAME_NATION_COUNT", "SAME_LEAGUE_COUNT", "SAME_CLUB_COUNT", "NATION_COUNT", "LEAGUE_COUNT", "CLUB_COUNT",
-                "NATION_ID", "LEAGUE_ID", "CLUB_ID", "PLAYER_RARITY", "PLAYER_QUALITY", "PLAYER_MIN_OVR", "PLAYER_EXACT_OVR", "PLAYER_MAX_OVR"]);
+                "NATION_ID", "LEAGUE_ID", "CLUB_ID", "PLAYER_RARITY", "PLAYER_QUALITY", "PLAYER_LEVEL", "PLAYER_MIN_OVR", "PLAYER_EXACT_OVR", "PLAYER_MAX_OVR"]);
             const useNativeScore = rules.some(({ key }) => !knownRules.has(key)) || challenge.eligibilityOperation === SBCEligibilityOperation.OR;
             const pools = slots.map(({ position }) => needsChemistry || !ignorePosition ? rows.filter((row) => row.positions.includes(position)) : rows);
             if (!ignorePosition && pools.some((pool) => !pool.length)) return null;
@@ -18542,6 +18633,11 @@
             const realRows = rows.filter(({ item }) => !item.concept);
             const realPools = pools.map((pool) => pool.filter(({ item }) => !item.concept));
             const minimumConcepts = Math.max(0, slots.length - new Set(realRows.map(({ item }) => item.databaseId)).size);
+            LOG.debug("sbc", "求解器位置池统计", {
+                challenge: challenge.id, ignorePosition, needsChemistry, useNativeScore,
+                pools: pools.map((pool, i) => ({ slot: slots[i].index, position: slots[i].position, size: pool.length, real: realPools[i].length })),
+                realRows: realRows.length, minimumConcepts,
+            });
             let best = null;
             let bestLineup;
             const pack = (lineup) => {
@@ -18598,6 +18694,14 @@
                             break;
                         case "PLAYER_RARITY":
                             if (count >= 0) deficit += 4 * gap(lineup.filter(({ item }) => values.includes(item.rareflag)).length, count, scope);
+                            break;
+                        case "PLAYER_QUALITY":
+                        case "PLAYER_LEVEL":
+                            // target 为后端 tier 编码：1 铜(<=64) / 2 银(65-74) / 3 金(>=75)
+                            if (count >= 0) deficit += 4 * gap(lineup.filter(({ item }) => {
+                                const t = item.rating <= 64 ? 1 : item.rating <= 74 ? 2 : 3;
+                                return t === target;
+                            }).length, count, scope);
                             break;
                         case "PLAYER_MIN_OVR": case "PLAYER_EXACT_OVR": case "PLAYER_MAX_OVR":
                             if (count >= 0) deficit += 4 * gap(ratings.filter((value) => key === "PLAYER_MIN_OVR" ? value >= target
@@ -18674,13 +18778,21 @@
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 slice = performance.now();
             }
+            LOG.debug("sbc", "求解器结束", {
+                challenge: challenge.id, found: !!best, aborted: !!signal.aborted,
+                concepts: best ? best.concepts : 0, rating: best ? best.rating : null, chemistry: best ? best.chemistry : null,
+            });
             return best;
         };
 
         events.fillSbcFromInventory = async (button, controller) => {
             const challenge = controller._challenge;
             const squad = challenge?.squad;
-            if (button.inventorySearch || !squad) return;
+            if (button.inventorySearch || !squad) {
+                LOG.debug("sbc", "填充中止：已在搜索或无阵容", { busy: !!button.inventorySearch, hasSquad: !!squad });
+                return;
+            }
+            LOG.debug("sbc", "开始从库存填充", { challenge: challenge && challenge.id, name: String(challenge && challenge.name || "") });
             const abort = new AbortController();
             const current = cntlr.current();
             const active = () => button.getRootElement().isConnected && button.sbcDetailController === controller
@@ -18707,22 +18819,35 @@
                 if (!active() || abort.signal.aborted) return;
                 const getExcluded = () => events.getSbcExcludedPlayers(events.getLockInventory(inventory));
                 const initialExcluded = getExcluded();
-                const candidates = candidatesFrom(inventory).filter((item) => !initialExcluded.has(item.databaseId));
+                const storage = repositories.Item.getStorageItems();
+                const candidatesRaw = candidatesFrom(inventory);
+                const candidates = candidatesRaw.filter((item) => !initialExcluded.has(item.databaseId));
+                const tierOf = (item) => item.rating <= 64 ? "bronze" : item.rating <= 74 ? "silver" : "gold";
+                const byTier = (list) => list.reduce((acc, item) => { acc[tierOf(item)] = (acc[tierOf(item)] || 0) + 1; return acc; }, {});
+                LOG.debug("sbc", "填充候选计数", {
+                    challenge: challenge.id, inventory: inventory.length, storage: storage.length,
+                    excluded: initialExcluded.size, raw: candidatesRaw.length, candidates: candidates.length,
+    ownedByTier: byTier(candidates), concepts: candidates.filter((item) => item.concept).length,
+                });
                 const options = {
                     ignorePosition: info.build.ignorepos,
-                    preferredIds: new Set(info.build.firststorage ? repositories.Item.getStorageItems().map((item) => item.id) : []),
+                    preferredIds: new Set(info.build.firststorage ? storage.map((item) => item.id) : []),
                 };
                 let result = await events.sbcInventorySearch(challenge, candidates, abort.signal, 6500, options);
+                LOG.debug("sbc", "库存求解结果", { challenge: challenge.id, found: !!result, concepts: result ? result.concepts : 0 });
                 let concepts = [];
                 if (!result && active() && !abort.signal.aborted) {
                     concepts = (await events.readSbcInventoryConcepts(challenge, candidates, abort.signal))
                         .filter((item) => !initialExcluded.has(item.databaseId));
+                    LOG.debug("sbc", "概念候选计数", { challenge: challenge.id, concepts: concepts.length });
                     if (concepts.length) result = await events.sbcInventorySearch(challenge, candidates.concat(concepts), abort.signal, 8500, {
                         ...options, minimizeConcepts: true,
                     });
+                    LOG.debug("sbc", "概念兜底求解结果", { challenge: challenge.id, found: !!result, concepts: result ? result.concepts : 0 });
                 }
                 if (!active() || abort.signal.aborted) return;
                 if (!result) {
+                    LOG.warn("sbc", "填充无可用阵容", { challenge: challenge.id, candidates: candidates.length, concepts: concepts.length });
                     events.notice("sbc.inventory.noResult", UINotificationType.NEGATIVE);
                     return;
                 }
@@ -18731,9 +18856,22 @@
                 const eligible = new Set(latest.map((item) => item.id));
                 const eligibleConcepts = new Set(sbcConceptCandidates(concepts, latest).map((item) => item.definitionId));
                 const excluded = getExcluded();
-                if (snapshot !== squadKey() || !slots.every(({ index, position }) => !excluded.has(items[index].databaseId) && (items[index].concept
-                    ? eligibleConcepts.has(items[index].definitionId) : eligible.has(items[index].id))
-                    && (info.build.ignorepos || items[index].possiblePositions.includes(position)))) {
+                const snapshotChanged = snapshot !== squadKey();
+                const badSlots = slots.filter(({ index, position }) => {
+                    const it = items[index];
+                    const inExcluded = excluded.has(it.databaseId);
+                    const inEligible = it.concept ? eligibleConcepts.has(it.definitionId) : eligible.has(it.id);
+                    const posOk = info.build.ignorepos || it.possiblePositions.includes(position);
+                    return inExcluded || !inEligible || !posOk;
+                });
+                if (snapshotChanged || badSlots.length) {
+                    LOG.warn("sbc", "回填校验未通过", {
+                        challenge: challenge.id, snapshotChanged,
+                        badSlots: badSlots.map(({ index, position }) => ({
+                            slot: index, position, id: items[index].id, concept: items[index].concept,
+                            excluded: excluded.has(items[index].databaseId),
+                        })),
+                    });
                     events.notice("sbc.inventory.changed", UINotificationType.NEGATIVE);
                     return;
                 }
@@ -18752,10 +18890,12 @@
                     throw error;
                 }
                 challenge.onDataChange.notify({ squad });
+                LOG.info("sbc", "填充完成", { challenge: challenge.id, slots: slots.length, concepts: result.concepts || 0 });
                 events.notice(result.concepts ? ["sbc.inventory.concepts", `${slots.length - result.concepts}`, `${result.concepts}`]
                     : "sbc.inventory.filled", UINotificationType.POSITIVE);
             } catch (error) {
                 if (!abort.signal.aborted && active()) {
+                    LOG.error("sbc", "填充流程异常", { challenge: challenge && challenge.id, message: String(error && error.message || error), stack: String(error && error.stack || "") });
                     console.error("[FSU][SBC] Inventory solver failed", error);
                     events.notice("sbc.inventory.failed", UINotificationType.NEGATIVE);
                 }
@@ -18765,6 +18905,462 @@
                 button.setInteractionState(true);
                 button.setText(fy("sbc.inventory.solve"));
             }
+        };
+
+        // ===== 每日 铜/银/金 升级 SBC 一键完成（beta） =====
+        let dailyJob = null;
+        const dailyObs = (observable, ms = 15000) => {
+            const owner = {};
+            return new Promise((resolve) => {
+                const timer = setTimeout(
+                    () => resolve({ success: false, timeout: true }),
+                    ms,
+                );
+                try {
+                    observable.observe(owner, (ob, res) => {
+                        try { ob.unobserve(owner); } catch (_) {}
+                        clearTimeout(timer);
+                        resolve(res || {});
+                    });
+                } catch (err) {
+                    clearTimeout(timer);
+                    resolve({ success: false, error: String(err && err.message || err) });
+                }
+            });
+        };
+        events.dailyLeft = (s) => Math.max(0, (Number(s.repeats) || 1) - (Number(s.timesCompleted) || 0));
+        events.dailyTier = (s) => {
+            const name = String(s.name || "");
+            if (/bronze|铜|銅/i.test(name)) return 0;
+            if (/silver|银|銀/i.test(name)) return 1;
+            if (/gold|金/i.test(name)) return 2;
+            return 3;
+        };
+        events.dailyAwardPack = (set) =>
+            (Array.isArray(set.awards) ? set.awards.find((a) => a && a.isPack) : null) || null;
+        events.dailySets = () => {
+            let sets = [];
+            try {
+                sets = Array.from(services.SBC.repository.getSets());
+            } catch (e) {
+                LOG.error("sbc", "读取 SBC 仓库失败（每日功能）", { err: String(e) });
+                return [];
+            }
+            const now = Date.now() / 1000;
+            const out = [];
+            for (const s of sets) {
+                if (!s) continue;
+                const name = String(s.name || "");
+                const expired = s.endTime && !s.notExpirable && s.endTime < now;
+                const fresh = s.repeatabilityMode === "REFRESH";
+                const dailyKeyword = /每日|daily|每天/i.test(name);
+                const tier = events.dailyTier(s);
+                const left = events.dailyLeft(s);
+                // 只记录纳入每日候选（还能做）的挑战；已做完、过期、非 REFRESH 的每日挑战静默，
+                // 同一挑战状态指纹只记一次，避免 SPA 反复扫描时重复刷屏。
+                const eligible = fresh && dailyKeyword && tier !== 3 && !expired && left > 0;
+                if (eligible) {
+                    LOG.once("sbc", "每日 SBC 候选评估", {
+                        id: s.id, name, tier,
+                        repeats: s.repeats, completed: s.timesCompleted, expired, left,
+                    }, `daily-set-${s.id}-${left}-${s.timesCompleted}`);
+                }
+                // 只认名字带「每日 / daily」且能归到铜/银/金的刷新型 SBC，普通重复任务不算
+                if (fresh && dailyKeyword && tier !== 3 && !expired && left > 0) out.push(s);
+            }
+            return out;
+        };
+        events.dailyStatus = (text) => {
+            const bar = document.querySelector(".fsu-daily-bar");
+            if (bar && bar._fsuDailyText) bar._fsuDailyText.textContent = text;
+        };
+        events.dailyBar = (view, displayed) => {
+            try {
+                if (!info.set.sbc_daily) {
+                    const off = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
+                    if (off) off.remove();
+                    view._fsuDailyBar = null;
+                    return;
+                }
+                const daily = events.dailySets();
+                // 不再按当前分区过滤：只要开关开启、还有未完成的每日 SBC，
+                // 无论停在哪个分类都在当前列表上方提示；全部完成则不挂横条。
+                const old = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
+                if (old) old.remove();
+                view._fsuDailyBar = null;
+                const todo = daily.filter((s) => events.dailyLeft(s) > 0);
+                if (!daily.length || !todo.length) return;
+                const bar = document.createElement("div");
+                bar.className = "fsu-daily-bar";
+                const text = document.createElement("div");
+                text.className = "fsu-daily-bar-text";
+                text.textContent = fy(["daily.bar.todo", todo.length]);
+                const btn = events.createButton(
+                    new UTStandardButtonControl(),
+                    fy("daily.btn"),
+                    () => events.dailyRun(),
+                    "call-to-action mini",
+                );
+                btn.setInteractionState(true);
+                bar.appendChild(text);
+                bar.appendChild(btn.getRootElement());
+                // 锚定到分类标签行（`.ea-filter-bar-item-view` chips）下方，即卡片列表之前。
+                // 不要用类名里含 navigation 的选择器兜底：会误命中业务导航栏，把横条挤到列表末尾。
+                const root = view.getRootElement?.() || view;
+                let tabRow = null;
+                if (root && typeof root.querySelector === "function") {
+                    const chip = root.querySelector(".ea-filter-bar-item-view");
+                    if (chip) tabRow = chip.parentElement || chip;
+                }
+                if (!tabRow) tabRow = view._navigation?.getRootElement?.() || null;
+                if (tabRow && tabRow.parentNode && typeof tabRow.parentNode.insertBefore === "function") {
+                    tabRow.parentNode.insertBefore(bar, tabRow.nextSibling);
+                } else if (root && typeof root.appendChild === "function") {
+                    root.appendChild(bar);
+                }
+                view._fsuDailyBar = bar;
+                bar._fsuDailyText = text;
+                bar._fsuDailyBtn = btn;
+            } catch (e) {
+                LOG.error("sbc", "每日 SBC 横条渲染失败", { err: String(e) });
+            }
+        };
+        events.showDailySummary = (sum, total) => {
+            const options = [{ labelEnum: enums.UIDialogOptions.OK }];
+            const popup = new EADialogViewController({
+                dialogOptions: options,
+                message: "",
+                title: fy("daily.panel.title"),
+                type: EADialogView.Type.MESSAGE,
+            });
+            popup._fsuDialogOptions = options;
+            popup.init();
+            const body = popup.getView().__msg;
+            Object.assign(body.style, {
+                padding: "0 clamp(.5rem, 3vw, 2rem)",
+                maxHeight: "calc(90vh - 12rem)",
+                overflowY: "auto",
+            });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy(["daily.summary", sum.ok, total, sum.packs, sum.used, sum.opened]),
+                style: { fontSize: ".9rem", lineHeight: 1.5, margin: ".35rem 0" },
+            }));
+            if (sum.fails.length) {
+                const list = events.createElementWithConfig("div", {
+                    style: { textAlign: "left", maxHeight: "40vh", overflow: "auto" },
+                });
+                sum.fails.forEach((f) => list.appendChild(events.createElementWithConfig("div", {
+                    textContent: `· ${f}`,
+                    style: { fontSize: ".85rem", lineHeight: 1.4, color: "#f2a0a0", margin: ".2rem 0" },
+                })));
+                body.appendChild(list);
+            }
+            gPopupClickShield.setActivePopup(popup);
+        };
+        events.dailyRun = () => {
+            if (!info.set.sbc_daily) return;
+            if (dailyJob) { events.notice("openpack.busy", 2); return; }
+            const sets = _.sortBy(
+                events.dailySets().filter((s) => events.dailyLeft(s) > 0),
+                events.dailyTier,
+            );
+            if (!sets.length) { events.notice("daily.none", 1); return; }
+            const total = _.sumBy(sets, events.dailyLeft);
+            const order = sets.map((s) => `${s.name} ×${events.dailyLeft(s)}`).join(" → ");
+            const options = [
+                { labelEnum: enums.UIDialogOptions.OK },
+                { labelEnum: enums.UIDialogOptions.CANCEL },
+            ];
+            const popup = new EADialogViewController({
+                dialogOptions: options,
+                message: "",
+                title: fy("daily.panel.title"),
+                type: EADialogView.Type.MESSAGE,
+            });
+            popup._fsuDialogOptions = options;
+            popup.init();
+            const body = popup.getView().__msg;
+            Object.assign(body.style, {
+                padding: "0 clamp(.5rem, 3vw, 2rem)",
+                maxHeight: "calc(90vh - 12rem)",
+                overflowY: "auto",
+            });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy(["daily.panel.order", order]),
+                style: { fontSize: ".9rem", lineHeight: 1.5, margin: ".35rem 0" },
+            }));
+            const label = document.createElement("label");
+            label.className = "fsu-daily-opt";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            const span = document.createElement("span");
+            span.textContent = fy("daily.goldopt");
+            label.appendChild(checkbox);
+            label.appendChild(span);
+            body.appendChild(label);
+            popup.onExit.observe(popup, (e, z) => {
+                e.unobserve(popup);
+                if (z !== enums.UIDialogOptions.OK) return;
+                events.dailyStart(sets, total, !!checkbox.checked);
+            });
+            gPopupClickShield.setActivePopup(popup);
+        };
+        events.dailyStart = async (sets, total, openGold) => {
+            if (dailyJob) return;
+            dailyJob = { aborted: false };
+            const sum = { ok: 0, packs: 0, used: 0, opened: 0, fails: [] };
+            const signal = new AbortController().signal;
+            events.showLoader();
+            events.changeLoadingText("daily.step.inventory");
+            events.dailyStatus(fy("daily.step.inventory"));
+            let inventory = [];
+            let storage = repositories.Item.getStorageItems() || [];
+            for (let i = 0; i < sets.length && dailyJob; i++) {
+                let set = sets[i];
+                // 每档开始前重新拉一次库存：上一档提交会消耗球员，复用开头快照会选到已离队的卡。
+                events.dailyStatus(fy("daily.step.inventory"));
+                try {
+                    inventory = await events.readSbcClub(signal);
+                } catch (err) {
+                    LOG.error("sbc", "每日功能读取俱乐部库存失败", { err: String(err) });
+                    sum.fails.push(fy(["daily.stop.load", "club inventory"]));
+                }
+                storage = repositories.Item.getStorageItems() || [];
+                const left = events.dailyLeft(set);
+                const tier = events.dailyTier(set);
+                const award = events.dailyAwardPack(set);
+                LOG.info("sbc", "每日 SBC 开始一档", { id: set.id, name: set.name, tier, left, openGold });
+                let stop = "";
+                // 每一轮都先刷新 SBC 仓库，再取最新挑战实例：REFRESH SBC 提交成功后
+                // 本地仓库里的旧挑战实例会变 stale，直接复用旧 set 上的挑战会导致后续
+                // saveChallenge 返回 404。手动流程每次都重新进视图，等价于这一步刷新。
+                const reloadChallenge = async (repIdx) => {
+                    let freshSet = set;
+                    try {
+                        await dailyObs(services.SBC.requestSets(), 15000);
+                        const refreshed = services.SBC.repository.getSetById(set.id);
+                        if (refreshed) freshSet = refreshed;
+                    } catch (e) {
+                        LOG.debug("sbc", "刷新 SBC 仓库失败（每日功能）", { err: String(e) });
+                    }
+                    let challenges = [];
+                    let reqStatus = "";
+                    const req = await dailyObs(services.SBC.requestChallengesForSet(freshSet));
+                    challenges = (req && req.data && req.data.challenges) || [];
+                    reqStatus = String(req.status || "");
+                    let entities = [];
+                    try {
+                        entities = Array.from(freshSet.getChallenges ? freshSet.getChallenges() : []);
+                    } catch (e) {
+                        LOG.debug("sbc", "读取缓存挑战列表失败", { err: String(e) });
+                    }
+                    if (!challenges.length) challenges = entities;
+                    if (!challenges.length) return { err: reqStatus || "list" };
+                    const entityOf = (raw) => entities.find((e) => e && e.id === raw.id) || null;
+                    const summarize = (raw) => {
+                        const obj = entityOf(raw) || raw;
+                        return {
+                            id: raw.id,
+                            completed: typeof obj.isCompleted === "function" ? !!obj.isCompleted() : null,
+                            inProgress: typeof obj.isInProgress === "function" ? !!obj.isInProgress() : null,
+                            status: raw && typeof raw.status !== "undefined" ? raw.status : undefined,
+                            timesCompleted: raw && raw.timesCompleted,
+                            repeatable: raw && raw.repeatable,
+                        };
+                    };
+                    LOG.debug("sbc", "每日 SBC 候选挑战清单", {
+                        set: set.id, repIdx: repIdx + 1, reqStatus, inventory: challenges.map(summarize),
+                    });
+                    // 列表里可能残留已完成的旧实例，优先挑未完成的；状态读不到时保持原顺序。
+                    const picked = challenges.find((raw) => {
+                        const obj = entityOf(raw) || raw;
+                        if (typeof obj.isCompleted === "function") return !obj.isCompleted();
+                        return true;
+                    }) || challenges[0];
+                    const chEntity = entityOf(picked);
+                    // 无条件重新加载最新挑战：旧实例的 squad/状态会变 stale，不能只在缺 squad 时才加载。
+                    const lc = await dailyObs(services.SBC.loadChallenge(picked));
+                    LOG.debug("sbc", "每日 SBC loadChallenge 返回", {
+                        set: set.id, repIdx: repIdx + 1, challenge: picked.id,
+                        success: lc.success, status: lc.status, timeout: !!lc.timeout,
+                        error: lc.error && String(lc.error), hasSquad: !!picked.squad,
+                        resKeys: lc && Object.keys(lc).slice(0, 12),
+                    });
+                    if (!lc.success || !picked.squad) return { err: String(lc.status || "load") };
+                    if (chEntity && typeof chEntity.update === "function") {
+                        try { chEntity.update(picked); } catch (_) { }
+                    }
+                    const ch = chEntity || picked;
+                    return { ch, freshSet };
+                };
+                for (let rep = 0; rep < left && !stop; rep++) {
+                    if (signal.aborted) { stop = fy("daily.stop.closed"); break; }
+                    try {
+                        const status = (step) => {
+                            events.dailyStatus(fy(["daily.bar.running", set.name, rep + 1, left, fy(step)]));
+                            events.changeLoadingText(step, `${set.name} #${rep + 1}`);
+                        };
+                        status("daily.step.list");
+                        const got = await reloadChallenge(rep);
+                        if (!got.ch) {
+                            stop = fy(["daily.stop.load", String(got.err)]);
+                            LOG.warn("sbc", "每日 SBC 读取挑战失败", { set: set.id, rep: rep + 1, err: got.err });
+                            break;
+                        }
+                        set = got.freshSet || set;
+                        let challenge = got.ch;
+                        // 上一次提交会消耗球员，后续 rep 的候选池必须用刷新后的库存，不能沿用档首快照，
+                        // 否则可能再次选到已离队/已入队的卡，导致后端保存被拒。
+                        if (rep > 0) {
+                            try {
+                                inventory = await events.readSbcClub(signal);
+                                storage = repositories.Item.getStorageItems() || [];
+                            } catch (err) {
+                                LOG.debug("sbc", "每日 SBC 刷新库存失败（沿用档首快照）", { err: String(err) });
+                            }
+                        }
+                        status("daily.step.build");
+                        const excluded = events.getSbcExcludedPlayers(events.getLockInventory(inventory.concat(storage)));
+                        const owned = events.getItemBy(
+                            2,
+                            events.ignorePlayerToCriteria({ lock: false }),
+                            undefined,
+                            inventory.concat(storage),
+                        ).filter((p) => p.id > 0 && p.databaseId > 0 && !p.concept
+                            && p.rating <= info.set.goldenrange && !excluded.has(p.databaseId));
+                        const ownedByTier = owned.reduce((acc, p) => { const t = p.rating <= 64 ? "bronze" : p.rating <= 74 ? "silver" : "gold"; acc[t] = (acc[t] || 0) + 1; return acc; }, {});
+                        LOG.debug("sbc", "每日 SBC 候选计数", {
+                            set: set.id, rep: rep + 1, inventory: inventory.length, storage: storage.length,
+                            excluded: excluded.size, owned: owned.length, ownedByTier,
+                        });
+                        let result = await events.sbcInventorySearch(challenge, owned, signal, 6500, {
+                            ignorePosition: info.build.ignorepos,
+                            preferredIds: new Set(storage.map((p) => p.id)),
+                        });
+                        if (!result) {
+                            let concepts = [];
+                            try {
+                                concepts = await events.readSbcInventoryConcepts(challenge, owned, signal);
+                            } catch (err) {
+                                LOG.debug("sbc", "概念球员读取失败（每日功能）", { err: String(err) });
+                            }
+                            if (concepts.length) {
+                                result = await events.sbcInventorySearch(challenge, owned.concat(concepts), signal, 8500, {
+                                    ignorePosition: info.build.ignorepos,
+                                    minimizeConcepts: true,
+                                });
+                            }
+                        }
+                        if (!result || !Array.isArray(result.items) || result.items.length < result.slots.length) {
+                            stop = fy("daily.stop.inventory");
+                            LOG.warn("sbc", "每日 SBC 库存求解失败", { set: set.id, challenge: challenge.id, solved: !!result });
+                            break;
+                        }
+                        const { items, slots } = result;
+                        const squad = challenge.squad;
+                        squad.removeAllItems();
+                        squad.setPlayers(items.slice(), true);
+                        if (!challenge.meetsRequirements()) {
+                            stop = fy("daily.stop.inventory");
+                            LOG.warn("sbc", "每日 SBC 阵容校验未通过", { set: set.id, challenge: challenge.id });
+                            break;
+                        }
+                        status("daily.step.submit");
+                        LOG.info("sbc", "每日 SBC 准备保存阵容", {
+                            set: set.id, challenge: challenge.id, slots: slots.length, meets: challenge.meetsRequirements(),
+                        });
+                        let sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                        const svDiag = (label) => ({
+                            set: set.id, challenge: challenge.id, attempt: label,
+                            status: sv.status, success: sv.success, timeout: !!sv.timeout,
+                            resKeys: sv && Object.keys(sv).slice(0, 12),
+                            errCode: sv.error && sv.error.code,
+                            errMsg: sv.error && String(sv.error.message || sv.error),
+                        });
+                        if (!sv.success) LOG.warn("sbc", "每日 SBC 保存响应诊断", svDiag("first"));
+                        if (!sv.success && String(sv.status || "") === "404") {
+                            // 挑战实例已失效：刷新仓库重新取最新实例，复用本档已解出的阵容重填后再保存一次。
+                            LOG.warn("sbc", "保存 404，刷新仓库后重试一次", { set: set.id, challenge: challenge.id });
+                            const got2 = await reloadChallenge(rep);
+                            if (got2.ch) {
+                                set = got2.freshSet || set;
+                                challenge = got2.ch;
+                                challenge.squad.removeAllItems();
+                                challenge.squad.setPlayers(items.slice(), true);
+                                if (challenge.meetsRequirements()) {
+                                    sv = await dailyObs(services.SBC.saveChallenge(challenge));
+                                    if (!sv.success) LOG.warn("sbc", "每日 SBC 保存响应诊断", svDiag("retry"));
+                                }
+                            }
+                        }
+                        if (!sv.success) {
+                            stop = fy(["daily.stop.save", String(sv.status || "")]);
+                            LOG.warn("sbc", "每日 SBC 保存阵容失败", { set: set.id, challenge: challenge.id, status: sv.status, errCode: sv.error && sv.error.code, errMsg: sv.error && String(sv.error.message || sv.error) });
+                            break;
+                        }
+                        if (!challenge.canSubmit()) {
+                            stop = fy("daily.stop.inventory");
+                            LOG.warn("sbc", "每日 SBC 不可提交", { set: set.id, challenge: challenge.id });
+                            break;
+                        }
+                        if (!services.Configuration.getFeatureSetting(UTServerSettingsRepository.KEY.SBC_ALLOW_UNTRADEABLE)
+                            && challenge.hasUntradeableItems()) {
+                            stop = fy("daily.stop.submit");
+                            LOG.warn("sbc", "每日 SBC 含不可交易卡", { set: set.id, challenge: challenge.id });
+                            break;
+                        }
+                        const sub = await dailyObs(
+                            services.SBC.submitChallenge(
+                                challenge, set,
+                                services.UserSettings.getSBCValidationSkip(),
+                                services.Chemistry.isFeatureEnabled(),
+                            ),
+                            20000,
+                        );
+                        if (!sub.success) {
+                            stop = fy(["daily.stop.submit", String(sub.status || (sub.error && sub.error.code) || "")]);
+                            LOG.warn("sbc", "每日 SBC 提交失败", { set: set.id, status: sub.status, code: sub.error && sub.error.code, errMsg: sub.error && String(sub.error.message || sub.error), resKeys: sub && Object.keys(sub).slice(0, 12) });
+                            break;
+                        }
+                        sum.ok++;
+                        sum.used += slots.length;
+                        LOG.info("sbc", "每日 SBC 提交成功", { set: set.name, challenge: challenge.id, used: slots.length });
+                        if (award && (tier < 2 || openGold)) {
+                            status("daily.step.pack");
+                            await events.wait(1, 1.5);
+                            const packName = services.Localization.localize(`FUT_STORE_PACK_${award.value}_NAME`);
+                            const packReport = await events.openPacks(award.value, packName, 1, !!award.tradable, { quiet: true });
+                            const opened = (packReport && packReport.items) || [];
+                            sum.packs += (packReport && packReport.opened) || 0;
+                            sum.opened += opened.length;
+                            LOG.info("sbc", "每日 SBC 奖励包已开", { set: set.name, packs: packReport && packReport.opened, cards: opened.length });
+                            if (packReport && (packReport.error || packReport.stopped)) {
+                                stop = fy(["daily.stop.nopack", packReport.error || ""]);
+                                break;
+                            }
+                        } else if (award) {
+                            LOG.info("sbc", "金卡包按勾选保留未开", { set: set.name });
+                        }
+                        await events.wait(2.5, 3.5);
+                    } catch (err) {
+                        stop = fy("daily.stop.error");
+                        LOG.error("sbc", "每日 SBC 单次执行异常", { set: set.id, name: set.name, message: String(err && err.message || err), stack: String(err && err.stack || err) });
+                        break;
+                    }
+                }
+                if (stop) {
+                    sum.fails.push(`${set.name}: ${stop}`);
+                    break;
+                }
+            }
+            dailyJob = null;
+            events.hideLoader();
+            events.showDailySummary(sum, total);
+            LOG.info("sbc", "每日 SBC 流程结束", { ok: sum.ok, total, packs: sum.packs, used: sum.used, opened: sum.opened, fails: sum.fails.length });
+            try {
+                const c = cntlr.current();
+                if (c && typeof c._requestSBCData === "function") c._requestSBCData();
+            } catch (_) {}
         };
 
         //24.20 临时解决秒数无法显示的问题
@@ -20119,7 +20715,7 @@
             if (!item.isDiscardable()) throw new Error(fy("openpack.unsupported"));
             return "discard";
         };
-        events.openPacks = async (packId, packName, packNum, tradable) => {
+        events.openPacks = async (packId, packName, packNum, tradable, opts = {}) => {
             if (autoPackJob) {
                 events.notice("openpack.busy", 2);
                 return;
@@ -20128,6 +20724,7 @@
                 events.notice("openpack.invalidquantity", 2);
                 return;
             }
+            const quiet = !!opts.quiet;
             const controller = cntlr.current();
             const report = { packName, requested: packNum, opened: 0, completed: 0, items: [], error: "", stopped: false };
             autoPackJob = report;
@@ -20135,7 +20732,7 @@
             const signal = new AbortController().signal;
             const active = () => info.run.openPacks && cntlr.current() === controller;
             try {
-                events.showLoader();
+                if (!quiet) events.showLoader();
                 if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.unassigned.notice"));
                 repositories.Store.setDirty();
                 await readSbcInventoryResponse(services.Store.getPacks(PurchasePackType.ALL, true, true), signal, "owned packs");
@@ -20210,8 +20807,10 @@
                 info.run.openPacks = false;
                 autoPackJob = null;
                 repositories.Store.setDirty();
-                events.hideLoader();
-                events.showAutoPackSummary(report);
+                if (!quiet) {
+                    events.hideLoader();
+                    events.showAutoPackSummary(report);
+                }
             }
             return report;
         };
@@ -21504,9 +22103,18 @@
                             new UTStandardButtonControl(),
                             fy("autofill.btntext"),
                             (e) => {
-                                if (playerPreload) return events.notice("notice.ldatapending", 2);
+                                if (playerPreload) {
+                                    LOG.debug("sbc", "一键填充中止：球员数据未加载完成", { challenge: thisController._challenge && thisController._challenge.id });
+                                    return events.notice("notice.ldatapending", 2);
+                                }
                                 let playerList = [],
                                     removeIds = [];
+                                const oneFill = events.isEligibleForOneFill(oneFillCriteria);
+                                LOG.debug("sbc", "一键填充开始", {
+                                    challenge: thisController._challenge && thisController._challenge.id,
+                                    name: String(thisController._challenge && thisController._challenge.name || ""),
+                                    oneFill, groups: oneFillCriteria.length,
+                                });
                                 if (
                                     events.isEligibleForOneFill(oneFillCriteria)
                                 ) {
@@ -21524,14 +22132,18 @@
                                         events.ignorePlayerToCriteria(
                                             getCriteria,
                                         );
-                                    playerList = events
+                                    const oneFillResult = events
                                         .getItemBy(
                                             2,
                                             getCriteria,
                                             repositories.Item.getUnassignedItems(),
-                                        )
-                                        .slice(0, criteriaNumber);
+                                        );
+                                    playerList = oneFillResult.slice(0, criteriaNumber);
+                                    LOG.debug("sbc", "一键填充·单组条件", {
+                                        candidates: oneFillResult.length, picked: playerList.length, need: criteriaNumber,
+                                    });
                                 } else {
+                                    let groupCandidates = 0;
                                     for (let i of oneFillCriteria) {
                                         let getCriteria = JSON.parse(
                                             JSON.stringify(i.t),
@@ -21552,10 +22164,7 @@
                                         );
 
                                         let cropping = result.slice(0, i.c);
-                                        console.log(
-                                            cropping,
-                                            _.map(cropping, "rating"),
-                                        );
+                                        groupCandidates += result.length;
                                         removeIds = removeIds.concat(
                                             cropping.map((i) => {
                                                 return i.databaseId;
@@ -21564,8 +22173,15 @@
                                         playerList =
                                             playerList.concat(cropping);
                                     }
+                                    LOG.debug("sbc", "一键填充·分组选卡", {
+                                        groups: oneFillCriteria.length, candidates: groupCandidates, picked: playerList.length,
+                                    });
                                 }
                                 if (playerList.length) {
+                                    LOG.debug("sbc", "一键填充回填阵容", {
+                                        challenge: thisController._challenge && thisController._challenge.id,
+                                        picked: playerList.length,
+                                    });
                                     events.playerListFillSquad(
                                         thisController._challenge,
                                         playerList,
@@ -21573,6 +22189,10 @@
                                     );
                                 } else {
                                     e.setInteractionState(0);
+                                    LOG.warn("sbc", "一键填充无可用球员", {
+                                        challenge: thisController._challenge && thisController._challenge.id,
+                                        oneFill, groups: oneFillCriteria.length,
+                                    });
                                     events.notice("notice.noplayer", 2);
                                 }
                             },
