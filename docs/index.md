@@ -20,4 +20,4 @@
 
 - [如何发布](./release-guide.md)：首次启用 GitHub Pages、版本与标签、发布验收、失败恢复。
 - [Cloudflare Pages 镜像](./cloudflare-pages-guide.md)：手动部署同一版本，后续自动同步边界。
-- [27.1.0 发布说明草稿](./releases/v27.1.0.md)：用户版发布正文；不代表已经上线。
+- [27.1.1 发布说明](./releases/v27.1.1.md)：用户版发布正文。

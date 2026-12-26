@@ -8,6 +8,12 @@
 
 [发布流程](./docs/release-guide.md) · [27.1.0 发布说明草稿](./docs/releases/v27.1.0.md) · [GitHub Releases](https://github.com/st4allen/fsugg/releases)
 
+## 27.1.1 — 2026-12-27
+
+- 新增油叉（Greasy Fork）分发渠道：发版自动构建 GF 专用产物，脚本头剥离第三方更新地址，从油叉安装的用户由油叉安装源负责更新；同步源为 `cdn` 分支 `gf/` 子目录。
+- 修复 Pages 兜底镜像根目录滞后：CI 镜像的 stable 脚本改从 `cdn` 分支源头拉取最新，不再把线上旧版本回顶到站点根目录。
+- 更新脚本简介（`@description`）为功能关键词版，便于在脚本市场列表识别。
+
 ## 27.1.0 — 2026-12-26
 
 - 首个正式稳定版：基于 FSU 改造的 EA SPORTS FC 27 Web App 社区维护版，独立安装与更新身份，jsDelivr CDN 为主、Pages 兜底镜像。

@@ -27,7 +27,7 @@ See the [installation guide](./docs/installation-guide.md) for migration and tro
 
 ## Status and risks
 
-Current stable release: **27.1.0** (first stable release). The beta pre-release channel is only for follow-up validation and is not shipped with the stable channel.
+Current stable release: **27.1.1**. The beta pre-release channel is only for follow-up validation and is not shipped with the stable channel.
 
 - **Not affiliated with EA, FUT.GG, FUTBIN or other providers.** No promise of protection from account penalties.
 - Auctions, player moves and SBC submissions affect real assets. Review your selection and settings; do not trade or submit solely for debugging.
