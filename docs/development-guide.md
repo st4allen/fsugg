@@ -117,7 +117,7 @@ SBC 进入时的 `setRightController(null)` 是另一条路径。核对 EA 11502
 
 库存后台加载和本地方案生成后刷新可见按钮。`fastSBCQuantity(true,...)` 使用floor计算完整次数，false路径仍保留旧的清理重复卡需求估计。列表不再额外减1，0仍显示禁用状态。保留旧风险确认与原生`canSubmit`，不宣称快捷路径拥有普通主提交的全部插件保护；过期挑战ID在加载前拦截，清理旧方案、恢复view和loader；失败分支不再引用未定义的`i`／`l`。
 
-回归 [quick-sbc.test.cjs](../tests/quick-sbc.test.cjs) 覆盖无缓存及反复重绘零元数据请求、原生要求已缓存也不在列表自动生成、不同名称正常详情初始化后缓存并刷新、砖块使用实际阵容人数、断开旧tile、缓存换ID、0／10／11／21／22人、库存完成后刷新、远程加载器不存在、确认取消和过期请求失败。正常详情初始化测试直接提取生产缓存逻辑，而不是测试里手写生成方案。完整Tampermonkey安装及消费性提交未验证。
+回归用例覆盖无缓存及反复重绘零元数据请求、原生要求已缓存也不在列表自动生成、不同名称正常详情初始化后缓存并刷新、砖块使用实际阵容人数、断开旧tile、缓存换ID、0／10／11／21／22人、库存完成后刷新、远程加载器不存在、确认取消和过期请求失败。正常详情初始化测试直接提取生产缓存逻辑，而不是测试里手写生成方案。完整Tampermonkey安装及消费性提交未验证。
 
 2026-12-18用户的页面快照和控制台确认了新增代码的实际异常：`button.__currencyLabel`不存在，导致`populateTiles`在前面的普通SBC上中断，后面的青铜／黄金／白银升级连标记都未添加。EA 11502 `compiled_3.js` 的 `UTCurrencyButtonControl` 只生成 `__currencyAmount`，`setText`写入它；之前测试桩虚构了`__currencyLabel`，所以未发现。现在`setQuickSbcButtonDetails`创建独立`.fsu-quick-sbc-details` span，保留原生文字节点；列表、子挑战、要求面板和奖励重试均复用。要求面板用`setText(...)`更新，不给不存在的`setTitle`赋值，并在数量恢复时重新启用。`updateQuickSbcTileSafely`逐卡片记录异常及通知，避免再中断整批。
 

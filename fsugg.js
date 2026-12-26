@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.0.9
+// @version      27.1.0
 // @description  【FSUGG】 FSU 社区版 支持FC27
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -198,7 +198,6 @@
                     "conceptbuy",
                     "meetsreq",
                     "headentrance",
-                    "daily",
                 ],
                 info: [
                     "obj",
@@ -618,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.0.9";
+        const FSU_VERSION = "27.1.0";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -12058,8 +12057,9 @@
             if (!b.hasOwnProperty("card_style")) {
                 b["card_style"] = 2;
             }
-            // 每日金银铜一键完成默认关闭：仅当用户显式存过 true 才开启
-            const sbcDailyOn = b.hasOwnProperty("sbc_daily") && b["sbc_daily"] === true;
+            // 每日金银铜一键完成：正式版暂不开放，设置页开关已隐藏，配置强制关闭，
+            // 即使用户在 beta 阶段存过 true 也不再生效；功能代码路径保留，后续可重新开放。
+            b["sbc_daily"] = false;
             for (let n in info.setfield) {
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;
@@ -12068,7 +12068,6 @@
                     }
                 }
             }
-            b["sbc_daily"] = sbcDailyOn;
             if (!b.hasOwnProperty("shield_league")) {
                 b["shield_league"] = [13, 2012];
             }

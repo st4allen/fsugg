@@ -82,8 +82,8 @@ test("hub bar is hooked into the SBC views; no dedicated daily category is injec
     assert.match(populate, /events\.dailyBar\(this, e\)/);
 });
 
-test("daily SBC feature is behind a settings toggle that defaults to off", () => {
-    // 注册到 SBC 设置分组
+test("daily SBC feature is hidden in stable: toggle removed, config forced off", () => {
+    // 正式版暂不开放：设置分组不再注册 daily 开关，UI 上不渲染
     const setfieldStart = source.indexOf("setfield: {");
     const open = source.indexOf("{", setfieldStart);
     let depth = 0, i = open;
@@ -93,14 +93,14 @@ test("daily SBC feature is behind a settings toggle that defaults to off", () =>
         if (c === "}") { depth--; if (depth === 0) break; }
     }
     const setfield = vm.runInNewContext(`(${source.slice(open, i + 1)})`);
-    assert.ok(setfield.sbc.includes("daily"));
+    assert.ok(!setfield.sbc.includes("daily"));
 
-    // 默认关闭：仅当用户显式存过 true 才开启
+    // 配置强制关闭：beta 阶段存过的开启状态也不再生效
     const init = block("set.init = function () {", "set.save = function");
-    assert.match(init, /sbcDailyOn = b\.hasOwnProperty\("sbc_daily"\) && b\["sbc_daily"\] === true/);
-    assert.match(init, /b\["sbc_daily"\] = sbcDailyOn/);
+    assert.match(init, /b\["sbc_daily"\] = false/);
+    assert.doesNotMatch(init, /sbcDailyOn/);
 
-    // 横条渲染、一键运行两处门控
+    // 横条渲染、一键运行两处门控仍保留（代码路径未删）
     const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
     assert.match(bar, /if \(!info\.set\.sbc_daily\)/);
     const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
