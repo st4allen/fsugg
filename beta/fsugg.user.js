@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.55
+// @version      27.1.2-beta.56
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.55";
+        const FSU_VERSION = "27.1.2-beta.56";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -15688,6 +15688,14 @@
                                                                     newChallenge
                                                                 ) {
                                                                     if (
+                                                                        autoSbcJob &&
+                                                                        autoSbcJob.active
+                                                                    ) {
+                                                                        events.autoRepeatOnSuccess(
+                                                                            newChallenge,
+                                                                            SBCSetEntity,
+                                                                        );
+                                                                    } else if (
                                                                         0 <
                                                                         newChallenge
                                                                             .awards
@@ -15949,12 +15957,12 @@
                 fails: job.fails.length,
             });
         };
-        events.autoRepeatAdvance = async (set, controller) => {
+        events.autoRepeatOnSuccess = async (challenge, set) => {
             const job = autoSbcJob;
             if (!job || !job.active) return;
             if (job.autoOpenPack) {
-                const award = Array.isArray(set.awards)
-                    ? set.awards.find((a) => a && a.isPack)
+                const award = Array.isArray(challenge.awards)
+                    ? challenge.awards.find((a) => a && a.isPack)
                     : null;
                 if (award) {
                     try {
@@ -15991,11 +15999,8 @@
                 return;
             }
             events.changeLoadingText(
-                ["autoRepeat.progress", String(job.total - job.remain + 1), String(job.total)],
+                ["autoRepeat.progress", String(job.ok), String(job.total)],
             );
-            try {
-                controller && controller.onBackButton && controller.onBackButton();
-            } catch (_) {}
             await events.wait(1.5, 2.5);
             if (!autoSbcJob || !autoSbcJob.active) return;
             events.isSBCCache(job.setId, job.challengeId);
@@ -16193,6 +16198,10 @@
                                 set: set.id, challenge: challenge.id,
                                 rounds: raw, openPack,
                             });
+                            events.showLoader();
+                            events.changeLoadingText(
+                                ["autoRepeat.progress", "1", String(raw)],
+                            );
                             rewardsController.onBackButton();
                             events.isSBCCache(set.id, challenge.id);
                         },
@@ -16252,14 +16261,8 @@
             console.log(rewardsController);
             console.log(set);
             repositories.Item.setDirty(ItemPile.PURCHASED);
-            if (autoSbcJob && autoSbcJob.active) {
-                if (!tryAgainBtn) {
-                    events.autoRepeatFinish();
-                } else {
-                    events.wait(1, 1.5).then(() =>
-                        events.autoRepeatAdvance(set, rewardsController),
-                    );
-                }
+            if (autoSbcJob && autoSbcJob.active && !tryAgainBtn) {
+                events.autoRepeatFinish();
             }
             setTimeout(() => {
                 console.log(_.first(set.challenges.values()).isCompleted());
