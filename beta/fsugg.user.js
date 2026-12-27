@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.52
+// @version      27.1.2-beta.53
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.52";
+        const FSU_VERSION = "27.1.2-beta.53";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -13983,8 +13983,10 @@
                 challenge.onDataChange.notify({ squad });
                 events.saveOldSquad(squad, false);
                 events.notice("notice.templatesuccess", 0);
+                LOG.info("sbc", "补全保存成功，阵容已回写", { challenge: challenge.id, submitted: false });
                 log("completed", { challengeId: challenge.id, submitted: false });
             } else {
+                LOG.warn("sbc", "补全保存成功但前端跳过回写", { challenge: challenge.id });
                 log("refresh.skipped", { reason: "challenge-changed", saved: true }, "warn");
             }
         };
