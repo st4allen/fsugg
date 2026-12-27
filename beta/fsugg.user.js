@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.54
+// @version      27.1.2-beta.55
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.54";
+        const FSU_VERSION = "27.1.2-beta.55";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -3343,6 +3343,7 @@
             "openpack.finished": ["指定数量已成功开完并处理。", "指定數量已成功開完並處理。", "Requested packs opened and processed successfully."],
             "openpack.paused": ["已暂停或离开页面；不会继续开启下一包。", "已暫停或離開頁面；不會繼續開啟下一包。", "Paused or left the page; no further packs will be opened."],
             "autoRepeat.button": ["自动再来", "自動再來", "Repeat"],
+            "autoRepeat.label": ["自动再来次数", "自動再來次數", "Repeat rounds"],
             "autoRepeat.openpack": ["自动开奖励包", "自動開獎勵包", "Auto open reward pack"],
             "autoRepeat.title": ["自动再来完成", "自動再來完成", "Auto Repeat Finished"],
             "autoRepeat.summary": ["完成 %1 / %2 轮", "完成 %1 / %2 輪", "Completed %1 / %2 rounds"],
@@ -16024,26 +16025,10 @@
                         fastInfo,
                     ) - 1;
                 if (fastInfo && fastCount >= 1) {
-                    tryAgainBtn = events.createButton(
-                        new UTCurrencyButtonControl(),
-                        fy("trypack.button.again") + `(${fastCount})`,
-                        () => {
-                            rewardsController.onBackButton();
-                            events.isSBCCache(set.id, challenge.id);
-                        },
-                        "call-to-action fsu-challengefastbtn",
-                    );
-                    Object.assign(tryAgainBtn.getRootElement().style, {
-                        marginTop: ".5rem",
-                        width: "100%",
-                    });
-                    events.setQuickSbcButtonDetails(tryAgainBtn,
-                        events.getFastSbcSubText(fastInfo));
                     const footer = rewardsController
                         .getView()
                         .getRootElement()
                         .querySelector("footer");
-                    footer.appendChild(tryAgainBtn.getRootElement());
 
                     const jobActive = !!(autoSbcJob && autoSbcJob.active);
                     let numberInput = null;
@@ -16076,6 +16061,17 @@
                         });
                         qtyRow.appendChild(progress);
                     } else {
+                        const qtyLabel = document.createElement("span");
+                        qtyLabel.textContent = fy("autoRepeat.label");
+                        Object.assign(qtyLabel.style, {
+                            flex: "0 0 auto",
+                            minWidth: "0",
+                            whiteSpace: "nowrap",
+                            fontSize: ".85rem",
+                            color: "#a6a6a1",
+                        });
+                        qtyRow.appendChild(qtyLabel);
+
                         numberInput = new UTNumericInputSpinnerControl();
                         numberInput.init();
                         numberInput._currencyInput.roundToNearestStep = (t) => t;
@@ -16157,7 +16153,7 @@
                     footer.appendChild(qtyRow);
                     if (openPackToggle) footer.appendChild(openPackToggle.__root);
 
-                    const autoBtn = events.createButton(
+                    tryAgainBtn = events.createButton(
                         new UTCurrencyButtonControl(),
                         jobActive
                             ? fy([
@@ -16202,11 +16198,15 @@
                         },
                         "call-to-action fsu-challengefastbtn",
                     );
-                    Object.assign(autoBtn.getRootElement().style, {
+                    events.setQuickSbcButtonDetails(
+                        tryAgainBtn,
+                        events.getFastSbcSubText(fastInfo),
+                    );
+                    Object.assign(tryAgainBtn.getRootElement().style, {
                         marginTop: ".5rem",
                         width: "100%",
                     });
-                    footer.appendChild(autoBtn.getRootElement());
+                    footer.appendChild(tryAgainBtn.getRootElement());
 
                 }
             }
