@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.51
+// @version      27.1.2-beta.52
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.51";
+        const FSU_VERSION = "27.1.2-beta.52";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -13793,6 +13793,7 @@
             }
             if (info.build.ignorepos) {
                 log("plan.unavailable", { reason: "no-valid-rating-plan" }, "warn");
+                LOG.warn("sbc", "补全无达标评分方案", { target, vacancies: vacancies.length, existingRatings });
                 return;
             }
 
@@ -13853,6 +13854,7 @@
             }
             if (!selected) {
                 log("plan.unavailable", { reason: "position-or-rating-constraints" }, "warn");
+                LOG.warn("sbc", "补全位置/评分约束无解", { target, vacancies: vacancies.length, existingRatings });
                 return;
             }
 
@@ -13905,6 +13907,7 @@
             const previous = getPlayers();
             let appliedKey;
             let stage = "apply";
+            let diag = null;
             pendingSbcCompletions.add(squad);
             try {
                 log("apply.start", {
@@ -13915,6 +13918,21 @@
                 events.showLoader();
                 squad.setPlayers(players.slice(), true);
                 appliedKey = squadKey();
+                // 保存前诊断：本地近似评分 / EA 原生评分 / 达标状态一起落 LOG，反馈导出可定位“评分差 1 分被后端拒”。
+                try {
+                    const rules = getSbcInventoryRules(challenge);
+                    const ratingRule = rules.find((r) => r.key === "TEAM_RATING");
+                    const targetRating = ratingRule ? Number(ratingRule.values[0]) : null;
+                    const slotRatings = squad.getPlayers().map((slot) => slot.item?.rating);
+                    const localRating = events.teamRatingCount(slotRatings.filter(Number.isFinite));
+                    let nativeRating = null, meets = null, metCount = null;
+                    try { nativeRating = squad.getRating(); } catch (_) {}
+                    try { meets = challenge.meetsRequirements(); metCount = challenge.getNumberOfRequirementsMet?.(); } catch (_) {}
+                    diag = { challenge: challenge.id, targetRating, localRating, nativeRating, meets, metCount, ratings: slotRatings };
+                    LOG.warn("sbc", "补全保存前诊断", diag);
+                } catch (diagErr) {
+                    LOG.debug("sbc", "补全保存前诊断采集失败", { err: String(diagErr) });
+                }
                 log("apply.result", { players: events.sbcCompletionSnapshot(squad) });
                 const rejectedSlots = squad.getNonBrickSlots()
                     .filter((slot) => itemKey(slot.getItem()) !== itemKey(players[slot.index]));
@@ -13934,6 +13952,11 @@
                 log("failed", {
                     stage, message: error.message, stack: error.stack, status: error.status, code: error.code,
                 }, "error");
+                LOG.error("sbc", "补全保存失败", {
+                    ...(diag || {}),
+                    status: error.status, code: error.code,
+                    message: String(error.message || error),
+                });
                 if (challenge.squad === squad && (appliedKey === undefined || appliedKey === squadKey())) {
                     log("rollback.start");
                     try {
