@@ -13983,8 +13983,10 @@
                 challenge.onDataChange.notify({ squad });
                 events.saveOldSquad(squad, false);
                 events.notice("notice.templatesuccess", 0);
+                LOG.info("sbc", "补全保存成功，阵容已回写", { challenge: challenge.id, submitted: false });
                 log("completed", { challengeId: challenge.id, submitted: false });
             } else {
+                LOG.warn("sbc", "补全保存成功但前端跳过回写", { challenge: challenge.id });
                 log("refresh.skipped", { reason: "challenge-changed", saved: true }, "warn");
             }
         };
