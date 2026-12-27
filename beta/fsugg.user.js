@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.53
+// @version      27.1.2-beta.54
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -617,7 +617,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.53";
+        const FSU_VERSION = "27.1.2-beta.54";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -3342,6 +3342,15 @@
             "openpack.summary": ["已开启 %1 / %2 个包，完整处理 %3 个。", "已開啟 %1 / %2 個包，完整處理 %3 個。", "Opened %1 / %2 packs; fully processed %3."],
             "openpack.finished": ["指定数量已成功开完并处理。", "指定數量已成功開完並處理。", "Requested packs opened and processed successfully."],
             "openpack.paused": ["已暂停或离开页面；不会继续开启下一包。", "已暫停或離開頁面；不會繼續開啟下一包。", "Paused or left the page; no further packs will be opened."],
+            "autoRepeat.button": ["自动再来", "自動再來", "Repeat"],
+            "autoRepeat.openpack": ["自动开奖励包", "自動開獎勵包", "Auto open reward pack"],
+            "autoRepeat.title": ["自动再来完成", "自動再來完成", "Auto Repeat Finished"],
+            "autoRepeat.summary": ["完成 %1 / %2 轮", "完成 %1 / %2 輪", "Completed %1 / %2 rounds"],
+            "autoRepeat.invalid": ["请输入有效的轮次（1-%1）。", "請輸入有效的輪次（1-%1）。", "Enter a valid rounds value (1-%1)."],
+            "autoRepeat.progress": ["自动再来 第 %1/%2 轮", "自動再來 第 %1/%2 輪", "Auto repeat round %1/%2"],
+            "autoRepeat.nopack": ["奖励包未找到，已保留未开。", "獎勵包未找到，已保留未開。", "Reward pack not found; kept unopened."],
+            "autoRepeat.fails": ["失败：%1", "失敗：%1", "Failed: %1"],
+            "autoRepeat.pack": ["开包 %1 个，获得 %2 张", "開包 %1 個，獲得 %2 張", "Opened %1 packs, got %2 items"],
             "openpack.column.pack": ["包次", "包次", "Pack"],
             "openpack.column.name": ["球员／物品", "球員／物品", "Player / Item"],
             "openpack.column.rating": ["评分", "評分", "Rating"],
@@ -15510,6 +15519,7 @@
                             view.setInteractionState(true);
                             events.hideLoader();
                             events.notice("fastsbc.loadfailed", 2);
+                            events.autoRepeatStop("fastsbc.error_2");
                             events.refreshQuickSbcTiles();
                             return;
                         }
@@ -15638,6 +15648,9 @@
                                                             utils.PopupManager
                                                                 .Alerts
                                                                 .SBC_UNTRADEABLE_NOT_ALLOWED,
+                                                        );
+                                                        events.autoRepeatStop(
+                                                            "fastsbc.error_3",
                                                         );
                                                     } else if (
                                                         JSUtils.isValid(
@@ -15807,6 +15820,9 @@
                                                                             ],
                                                                         );
                                                                     }
+                                                                    events.autoRepeatStop(
+                                                                        "fastsbc.error_5",
+                                                                    );
                                                                 }
                                                             },
                                                         );
@@ -15817,15 +15833,24 @@
                                                             .Alerts
                                                             .SBC_INELIGIBLE_SQUAD,
                                                     );
+                                                    events.autoRepeatStop(
+                                                        "fastsbc.error_3",
+                                                    );
                                                 }
                                             } else {
                                                 events.notice(
                                                     "fastsbc.error_3",
                                                     2,
                                                 );
+                                                events.autoRepeatStop(
+                                                    "fastsbc.error_3",
+                                                );
                                             }
                                         } else {
                                             events.notice("fastsbc.error_1", 2);
+                                            events.autoRepeatStop(
+                                                "fastsbc.error_1",
+                                            );
                                         }
                                     } else {
                                         let errorCode = 1;
@@ -15840,6 +15865,9 @@
                                         events.notice(
                                             `fastsbc.error_${errorCode}`,
                                             2,
+                                        );
+                                        events.autoRepeatStop(
+                                            `fastsbc.error_${errorCode}`,
                                         );
                                     }
                                 },
@@ -15861,6 +15889,7 @@
                                 UINotificationType.NEGATIVE,
                             ]));
                         events.hideLoader();
+                        events.autoRepeatStop("fastsbc.error_2");
                     }
                 },
             );
@@ -15879,6 +15908,97 @@
         };
         //SBC完成后的奖励弹窗
         //24.20 新插入在一键完成后出现的弹层
+        //自动再来：单档重复挑战按设定轮次链式提交，失败即停
+        let autoSbcJob = null;
+        events.autoRepeatCapacity = (set, fastInfo) => {
+            if (!set) return 0;
+            const controllerType =
+                cntlr.current().className == "UTSBCHubViewController"
+                    ? 1
+                    : cntlr.current().className.includes("UTUnassignedItems")
+                      ? 2
+                      : 0;
+            const fastCount = events.fastSBCQuantity(
+                controllerType == 1,
+                _.filter(
+                    repositories.Item.getUnassignedItems(),
+                    (item) => item.isPlayer() && item.duplicateId !== 0,
+                ),
+                fastInfo,
+            ) - 1;
+            return Math.max(0, fastCount);
+        };
+        events.autoRepeatStop = (reason) => {
+            if (autoSbcJob && autoSbcJob.active) {
+                autoSbcJob.stopped = true;
+                if (reason) autoSbcJob.fails.push(String(reason));
+                LOG.warn("sbc", "自动再来停止", { reason: String(reason || "") });
+                events.autoRepeatFinish();
+            }
+        };
+        events.autoRepeatFinish = () => {
+            const job = autoSbcJob;
+            if (!job) return;
+            job.active = false;
+            autoSbcJob = null;
+            events.hideLoader();
+            events.showAutoRepeatSummary(job);
+            LOG.info("sbc", "自动再来结束", {
+                ok: job.ok, total: job.total, packs: job.packs, opened: job.opened,
+                fails: job.fails.length,
+            });
+        };
+        events.autoRepeatAdvance = async (set, controller) => {
+            const job = autoSbcJob;
+            if (!job || !job.active) return;
+            if (job.autoOpenPack) {
+                const award = Array.isArray(set.awards)
+                    ? set.awards.find((a) => a && a.isPack)
+                    : null;
+                if (award) {
+                    try {
+                        const packName = services.Localization.localize(
+                            `FUT_STORE_PACK_${award.value}_NAME`,
+                        );
+                        const rep = await events.openPacks(
+                            award.value, packName, 1, !!award.tradable, { quiet: true },
+                        );
+                        job.packs += (rep && rep.opened) || 0;
+                        job.opened += ((rep && rep.items) || []).length;
+                        if (rep && (rep.error || rep.stopped)) {
+                            job.stopped = true;
+                            job.fails.push(String(rep.error || ""));
+                        }
+                    } catch (err) {
+                        job.stopped = true;
+                        job.fails.push(String((err && err.message) || err));
+                        LOG.error("sbc", "自动再来开包失败", {
+                            message: String((err && err.message) || err),
+                        });
+                    }
+                } else {
+                    events.notice("autoRepeat.nopack", 1);
+                }
+            }
+            job.remain--;
+            job.ok++;
+            const freshSet = services.SBC.repository.getSetById(job.setId) || set;
+            const fastInfo = info.base.fastsbc[`${job.challengeId}#${job.setId}`];
+            const capacity = events.autoRepeatCapacity(freshSet, fastInfo);
+            if (job.remain <= 0 || job.stopped || capacity < 1) {
+                events.autoRepeatFinish();
+                return;
+            }
+            events.changeLoadingText(
+                ["autoRepeat.progress", String(job.total - job.remain + 1), String(job.total)],
+            );
+            try {
+                controller && controller.onBackButton && controller.onBackButton();
+            } catch (_) {}
+            await events.wait(1.5, 2.5);
+            if (!autoSbcJob || !autoSbcJob.active) return;
+            events.isSBCCache(job.setId, job.challengeId);
+        };
         events.showRewardsView = (set) => {
             var rewardsController = new UTGameRewardsViewController(set.awards);
             (rewardsController.init(),
@@ -15919,11 +16039,175 @@
                     });
                     events.setQuickSbcButtonDetails(tryAgainBtn,
                         events.getFastSbcSubText(fastInfo));
-                    rewardsController
+                    const footer = rewardsController
                         .getView()
                         .getRootElement()
-                        .querySelector("footer")
-                        .appendChild(tryAgainBtn.getRootElement());
+                        .querySelector("footer");
+                    footer.appendChild(tryAgainBtn.getRootElement());
+
+                    const jobActive = !!(autoSbcJob && autoSbcJob.active);
+                    let numberInput = null;
+                    let openPackToggle = null;
+
+                    // 轮次输入框行（自动运行中显示进度）
+                    const qtyRow = document.createElement("div");
+                    qtyRow.className = "fsu-autorepeat-qty-row";
+                    Object.assign(qtyRow.style, {
+                        display: "flex",
+                        alignItems: "center",
+                        gap: ".5rem",
+                        width: "100%",
+                        marginTop: ".5rem",
+                        boxSizing: "border-box",
+                    });
+                    if (jobActive) {
+                        const progress = document.createElement("div");
+                        progress.textContent = fy([
+                            "autoRepeat.progress",
+                            String(autoSbcJob.total - autoSbcJob.remain + 1),
+                            String(autoSbcJob.total),
+                        ]);
+                        Object.assign(progress.style, {
+                            flex: "1 1 auto",
+                            minWidth: "0",
+                            textAlign: "center",
+                            fontSize: ".9rem",
+                            color: "#f4f6f8",
+                        });
+                        qtyRow.appendChild(progress);
+                    } else {
+                        numberInput = new UTNumericInputSpinnerControl();
+                        numberInput.init();
+                        numberInput._currencyInput.roundToNearestStep = (t) => t;
+                        numberInput._currencyInput.increase = function (e) {
+                            this.value = (JSUtils.isNumber(e) ? e : this.value) + 1;
+                        };
+                        numberInput._currencyInput.decrease = function (e) {
+                            this.value = (JSUtils.isNumber(e) ? e : this.value) - 1;
+                        };
+                        Object.assign(numberInput.getRootElement().style, {
+                            display: "grid",
+                            gridTemplateColumns: "2.5rem minmax(0, 1fr) 2.5rem",
+                            flex: "1 1 auto",
+                            minWidth: "0",
+                            boxSizing: "border-box",
+                            height: "2.75rem",
+                            margin: "0",
+                            border: "1px solid rgba(255,255,255,.18)",
+                            borderRadius: ".5rem",
+                            overflow: "hidden",
+                        });
+                        Object.assign(numberInput._decrementBtn.getRootElement().style, {
+                            position: "static", gridColumn: "1", gridRow: "1",
+                            alignItems: "center", justifyContent: "center",
+                            height: "100%", width: "100%", margin: "0", padding: "0",
+                            borderRadius: "0",
+                        });
+                        Object.assign(numberInput._incrementBtn.getRootElement().style, {
+                            position: "static", gridColumn: "3", gridRow: "1",
+                            alignItems: "center", justifyContent: "center",
+                            height: "100%", width: "100%", margin: "0", padding: "0",
+                            borderRadius: "0",
+                        });
+                        Object.assign(numberInput._currencyInput.getRootElement().style, {
+                            position: "static", gridColumn: "2", gridRow: "1",
+                            boxSizing: "border-box", height: "100%", width: "100%",
+                            minWidth: "0", margin: "0", border: "0",
+                            backgroundImage: "none", backgroundColor: "#222",
+                            color: "#f4f6f8", padding: "0", textAlign: "center",
+                            fontSize: "1.1rem", fontWeight: "600",
+                        });
+                        numberInput.setMaxValue(fastCount);
+                        numberInput.setMinValue(1);
+                        numberInput.setValue(1);
+                        qtyRow.appendChild(numberInput.getRootElement());
+
+                        const maxBtn = events.createButton(
+                            new UTStandardButtonControl(),
+                            fy("openpack.max"),
+                            () => numberInput.setValue(fastCount),
+                            "call-to-action mini",
+                        );
+                        Object.assign(maxBtn.getRootElement().style, {
+                            flex: "0 0 auto",
+                            boxSizing: "border-box",
+                            height: "2.75rem",
+                            width: "auto",
+                            minWidth: "3.5rem",
+                            margin: "0",
+                            padding: "0 .65rem",
+                            borderRadius: ".5rem",
+                            fontSize: ".85rem",
+                            fontWeight: "600",
+                            whiteSpace: "nowrap",
+                        });
+                        qtyRow.appendChild(maxBtn.getRootElement());
+
+                        openPackToggle = events.createToggle(
+                            fy("autoRepeat.openpack"),
+                            () => {},
+                        );
+                        openPackToggle.toggle(false);
+                        Object.assign(openPackToggle.__root.style, {
+                            width: "100%",
+                            boxSizing: "border-box",
+                            marginTop: ".35rem",
+                        });
+                    }
+                    footer.appendChild(qtyRow);
+                    if (openPackToggle) footer.appendChild(openPackToggle.__root);
+
+                    const autoBtn = events.createButton(
+                        new UTCurrencyButtonControl(),
+                        jobActive
+                            ? fy([
+                                "autoRepeat.progress",
+                                String(autoSbcJob.total - autoSbcJob.remain + 1),
+                                String(autoSbcJob.total),
+                            ])
+                            : fy("autoRepeat.button"),
+                        () => {
+                            if (autoSbcJob && autoSbcJob.active) {
+                                events.notice("openpack.busy", 2);
+                                return;
+                            }
+                            const raw = Number(numberInput.getValue());
+                            const max = Math.max(1, fastCount);
+                            if (!Number.isInteger(raw) || raw < 1 || raw > max) {
+                                events.notice(["autoRepeat.invalid", String(max)], 2);
+                                return;
+                            }
+                            const openPack = openPackToggle
+                                ? openPackToggle.getToggleState()
+                                : false;
+                            autoSbcJob = {
+                                active: true,
+                                setId: set.id,
+                                challengeId: challenge.id,
+                                remain: raw,
+                                total: raw,
+                                autoOpenPack: openPack,
+                                ok: 0,
+                                packs: 0,
+                                opened: 0,
+                                fails: [],
+                                stopped: false,
+                            };
+                            LOG.info("sbc", "自动再来启动", {
+                                set: set.id, challenge: challenge.id,
+                                rounds: raw, openPack,
+                            });
+                            rewardsController.onBackButton();
+                            events.isSBCCache(set.id, challenge.id);
+                        },
+                        "call-to-action fsu-challengefastbtn",
+                    );
+                    Object.assign(autoBtn.getRootElement().style, {
+                        marginTop: ".5rem",
+                        width: "100%",
+                    });
+                    footer.appendChild(autoBtn.getRootElement());
+
                 }
             }
             //25.21 领取并发送球员到俱乐部按钮添加
@@ -15968,6 +16252,15 @@
             console.log(rewardsController);
             console.log(set);
             repositories.Item.setDirty(ItemPile.PURCHASED);
+            if (autoSbcJob && autoSbcJob.active) {
+                if (!tryAgainBtn) {
+                    events.autoRepeatFinish();
+                } else {
+                    events.wait(1, 1.5).then(() =>
+                        events.autoRepeatAdvance(set, rewardsController),
+                    );
+                }
+            }
             setTimeout(() => {
                 console.log(_.first(set.challenges.values()).isCompleted());
                 if (
@@ -21069,6 +21362,44 @@
                 const controller = cntlr.current();
                 if (typeof controller.getStorePacks === "function") controller.getStorePacks(true);
             });
+            gPopupClickShield.setActivePopup(popup);
+            return popup;
+        };
+
+        events.showAutoRepeatSummary = (job) => {
+            const options = [{ labelEnum: enums.UIDialogOptions.OK }];
+            const popup = new EADialogViewController({
+                dialogOptions: options,
+                message: "",
+                title: fy("autoRepeat.title"),
+                type: EADialogView.Type.MESSAGE,
+            });
+            popup._fsuDialogOptions = options;
+            popup.init();
+            const body = popup.getView().__msg;
+            Object.assign(body.style, {
+                padding: "0 clamp(.5rem, 3vw, 2rem)",
+                maxHeight: "calc(90vh - 12rem)",
+                overflowY: "auto",
+            });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy(["autoRepeat.summary", String(job.ok), String(job.total)]),
+                style: { fontSize: ".9rem", lineHeight: "1.4" },
+            }));
+            if (job.packs > 0 || job.opened > 0) {
+                body.appendChild(events.createElementWithConfig("div", {
+                    textContent: fy(["autoRepeat.pack", String(job.packs), String(job.opened)]),
+                    style: { margin: ".35rem 0", fontSize: ".9rem", lineHeight: "1.4", color: "#a6a6a1" },
+                }));
+            }
+            if (job.fails && job.fails.length) {
+                for (const f of job.fails.slice(0, 10)) {
+                    body.appendChild(events.createElementWithConfig("div", {
+                        textContent: fy(["autoRepeat.fails", fy(f)]),
+                        style: { margin: ".2rem 0", fontSize: ".85rem", lineHeight: "1.4", color: "#d21433" },
+                    }));
+                }
+            }
             gPopupClickShield.setActivePopup(popup);
             return popup;
         };
