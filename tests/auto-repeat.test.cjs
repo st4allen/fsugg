@@ -35,7 +35,7 @@ test("auto-repeat helpers are present in the source", () => {
         "events.autoRepeatCapacity",
         "events.autoRepeatStop",
         "events.autoRepeatFinish",
-        "events.autoRepeatAdvance",
+        "events.autoRepeatOnSuccess",
         "events.showAutoRepeatSummary",
     ]) {
         assert.ok(source.includes(`${fn} =`), `missing helper: ${fn}`);

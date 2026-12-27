@@ -15688,6 +15688,14 @@
                                                                     newChallenge
                                                                 ) {
                                                                     if (
+                                                                        autoSbcJob &&
+                                                                        autoSbcJob.active
+                                                                    ) {
+                                                                        events.autoRepeatOnSuccess(
+                                                                            newChallenge,
+                                                                            SBCSetEntity,
+                                                                        );
+                                                                    } else if (
                                                                         0 <
                                                                         newChallenge
                                                                             .awards
@@ -15949,12 +15957,12 @@
                 fails: job.fails.length,
             });
         };
-        events.autoRepeatAdvance = async (set, controller) => {
+        events.autoRepeatOnSuccess = async (challenge, set) => {
             const job = autoSbcJob;
             if (!job || !job.active) return;
             if (job.autoOpenPack) {
-                const award = Array.isArray(set.awards)
-                    ? set.awards.find((a) => a && a.isPack)
+                const award = Array.isArray(challenge.awards)
+                    ? challenge.awards.find((a) => a && a.isPack)
                     : null;
                 if (award) {
                     try {
@@ -15991,11 +15999,8 @@
                 return;
             }
             events.changeLoadingText(
-                ["autoRepeat.progress", String(job.total - job.remain + 1), String(job.total)],
+                ["autoRepeat.progress", String(job.ok), String(job.total)],
             );
-            try {
-                controller && controller.onBackButton && controller.onBackButton();
-            } catch (_) {}
             await events.wait(1.5, 2.5);
             if (!autoSbcJob || !autoSbcJob.active) return;
             events.isSBCCache(job.setId, job.challengeId);
@@ -16193,6 +16198,10 @@
                                 set: set.id, challenge: challenge.id,
                                 rounds: raw, openPack,
                             });
+                            events.showLoader();
+                            events.changeLoadingText(
+                                ["autoRepeat.progress", "1", String(raw)],
+                            );
                             rewardsController.onBackButton();
                             events.isSBCCache(set.id, challenge.id);
                         },
@@ -16252,14 +16261,8 @@
             console.log(rewardsController);
             console.log(set);
             repositories.Item.setDirty(ItemPile.PURCHASED);
-            if (autoSbcJob && autoSbcJob.active) {
-                if (!tryAgainBtn) {
-                    events.autoRepeatFinish();
-                } else {
-                    events.wait(1, 1.5).then(() =>
-                        events.autoRepeatAdvance(set, rewardsController),
-                    );
-                }
+            if (autoSbcJob && autoSbcJob.active && !tryAgainBtn) {
+                events.autoRepeatFinish();
             }
             setTimeout(() => {
                 console.log(_.first(set.challenges.values()).isCompleted());
