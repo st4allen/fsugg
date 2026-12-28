@@ -65,6 +65,7 @@ function settingsFixture(savedSet = {}, savedBuild = {}) {
         set: { goldenrange: 83, pointsratinglimit: 86, shield_league: [13], shield_flag: [] },
         setfield: vm.runInNewContext(`(${fields.slice(fields.indexOf("{"), fields.lastIndexOf("}") + 1)})`),
         build: vm.runInNewContext(`(${defaults.slice(defaults.indexOf("{"), defaults.lastIndexOf("}") + 1)})`),
+        WIP_FEATURES: ["sbc_daily"], IS_BETA: true,
     };
     const events = {
         notice: (...args) => notices.push(args),

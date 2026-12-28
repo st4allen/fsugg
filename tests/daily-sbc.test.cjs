@@ -82,8 +82,8 @@ test("hub bar is hooked into the SBC views; no dedicated daily category is injec
     assert.match(populate, /events\.dailyBar\(this, e\)/);
 });
 
-test("daily SBC feature is re-enabled: toggle registered in settings, default on, gates retained", () => {
-    // 设置分组注册 daily 开关，UI 上可渲染
+test("daily SBC is a WIP feature: default off, visible only in beta, gated by featureOn", () => {
+    // 设置分组仍注册 daily 开关（beta 设置页可渲染）
     const setfieldStart = source.indexOf("setfield: {");
     const open = source.indexOf("{", setfieldStart);
     let depth = 0, i = open;
@@ -95,16 +95,25 @@ test("daily SBC feature is re-enabled: toggle registered in settings, default on
     const setfield = vm.runInNewContext(`(${source.slice(open, i + 1)})`);
     assert.ok(setfield.sbc.includes("daily"));
 
-    // 配置不再强制关闭：缺省值由 setfield 默认填充（非 card_other 默认为 true）
+    // 通道判断基于版本后缀；daily 登记进 WIP 清单（挂 info 而非顶层 const）
+    assert.match(source, /info\.IS_BETA = \/\s*-beta\\\./);
+    assert.match(source, /info\.WIP_FEATURES = \["sbc_daily"\]/);
+    assert.match(source, /events\.featureOn = /);
+
+    // 配置缺省：WIP 功能默认关闭；不再有强制 false 覆盖
     const init = block("set.init = function () {", "set.save = function");
+    assert.match(init, /info\.WIP_FEATURES\.includes\(c\) \? false :/);
     assert.doesNotMatch(init, /b\["sbc_daily"\] = false/);
     assert.doesNotMatch(init, /sbcDailyOn/);
 
-    // 横条渲染、一键运行两处门控仍保留（代码路径未删）
+    // 设置页：非 beta 跳过 WIP 项，不渲染开关
+    assert.match(source, /info\.WIP_FEATURES\.includes\(cfgKey\) && !info\.IS_BETA\) continue/);
+
+    // 横条渲染、一键运行两处门控走 featureOn（stable 隐藏、beta 可手动开启）
     const bar = block("events.dailyBar = (view, displayed) => {", "events.dailyStart =");
-    assert.match(bar, /if \(!info\.set\.sbc_daily\)/);
+    assert.match(bar, /if \(!events\.featureOn\("sbc_daily"\)\)/);
     const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
-    assert.match(runner, /if \(!info\.set\.sbc_daily\) return/);
+    assert.match(runner, /if \(!events\.featureOn\("sbc_daily"\)\) return/);
 
     // 三语文案齐全
     const loc = parseLocalization();

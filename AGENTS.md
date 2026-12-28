@@ -27,6 +27,11 @@ not automatically discover `AGENTS.md` or `.agents/skills/`.
   New optional EA APIs need feature guards. Do not claim existing hooks are all guarded.
 - New settings need defaults, persistence, all existing languages, UI, summaries,
   runtime filtering and tests. Preserve legacy storage keys unless migrating explicitly.
+- WIP (unreleased) features: register the config key in `info.WIP_FEATURES`; they
+  default off and only appear in beta builds, hidden from stable / Greasy Fork.
+  Gate entries and settings with `events.featureOn(key)`. When ready for release,
+  remove the key from `info.WIP_FEATURES`. The channel is detected from the version
+  suffix (`-beta.N`); do not add a separate develop branch for this.
 - Never weaken locked/excluded-player rules to make a solver succeed. Validate final
   squads with native EA rules; a heuristic score is not acceptance.
 - Do not perform real purchases, auctions, player moves or SBC submissions for tests.

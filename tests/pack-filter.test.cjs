@@ -45,7 +45,8 @@ function fixture(saved = {}) {
     const nativeCalls = [], tasks = [], buttons = [], writes = [], notices = [], scroll = [];
     const field = source.match(/setfield:\s*(\{[\s\S]*?\}),\s*set:\s*\{\}/);
     assert.ok(field);
-    const info = { setfield: vm.runInNewContext(`(${field[1]})`), set: {}, run: {}, myPacksSort: "desc" };
+    const info = { setfield: vm.runInNewContext(`(${field[1]})`), set: {}, run: {}, myPacksSort: "desc",
+        WIP_FEATURES: ["sbc_daily"], IS_BETA: true };
     const view = { _navigation: { getRootElement: () => navigation }, __itemList: list,
         category: "mypacks", getStoreCategory() { return this.category; }, storePacks: [], debounceCallback() {} };
     list.addEventListener = (...args) => scroll.push(["add", ...args]);

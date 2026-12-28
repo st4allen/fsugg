@@ -619,6 +619,14 @@
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
         const FSU_VERSION = "27.1.1";
+        // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
+        // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
+        info.IS_BETA = /-beta\./.test(
+            (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION,
+        );
+        // 未就绪（WIP）功能清单：登记的配置键默认关闭，且仅在 beta 通道出现；
+        // 正式版（stable / GF）构建自动隐藏。功能准备好进正式：从清单移除即可，门控无需再改。
+        info.WIP_FEATURES = ["sbc_daily"];
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -11747,6 +11755,8 @@
                     lb.classList.add("fsu-setbox");
                     this[`_${n}`] = {};
                     for (let i of info.setfield[n]) {
+                        const cfgKey = `${n}_${i}`;
+                        if (info.WIP_FEATURES.includes(cfgKey) && !info.IS_BETA) continue;
                         this[`_${n}`][i] = set.addToggle(n, i);
                         lb.appendChild(this[`_${n}`][i].getRootElement());
                     }
@@ -12072,7 +12082,7 @@
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;
                     if (!b.hasOwnProperty(c)) {
-                        b[c] = c !== "card_other";
+                        b[c] = info.WIP_FEATURES.includes(c) ? false : c !== "card_other";
                     }
                 }
             }
@@ -19293,9 +19303,14 @@
             const bar = document.querySelector(".fsu-daily-bar");
             if (bar && bar._fsuDailyText) bar._fsuDailyText.textContent = text;
         };
+        // 功能开关判断：WIP 功能仅在 beta 通道生效；非 WIP 功能按配置值。
+        events.featureOn = (cfgKey) => {
+            if (info.WIP_FEATURES.includes(cfgKey)) return info.IS_BETA && !!info.set[cfgKey];
+            return !!info.set[cfgKey];
+        };
         events.dailyBar = (view, displayed) => {
             try {
-                if (!info.set.sbc_daily) {
+                if (!events.featureOn("sbc_daily")) {
                     const off = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
                     if (off) off.remove();
                     view._fsuDailyBar = null;
@@ -19377,7 +19392,7 @@
             gPopupClickShield.setActivePopup(popup);
         };
         events.dailyRun = () => {
-            if (!info.set.sbc_daily) return;
+            if (!events.featureOn("sbc_daily")) return;
             if (dailyJob) { events.notice("openpack.busy", 2); return; }
             const sets = _.sortBy(
                 events.dailySets().filter((s) => events.dailyLeft(s) > 0),
