@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.3-beta.62
+// @version      27.1.3-beta.63
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.3-beta.62";
+        const FSU_VERSION = "27.1.3-beta.63";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -21405,23 +21405,8 @@
                     : fy(report.stopped ? "openpack.paused" : "openpack.finished"),
                 style: { margin: ".35rem 0 .65rem", fontSize: ".9rem", lineHeight: "1.4" },
             }));
-            // 排序开关：默认按包次顺序，勾选后按球员评分从高到低
+            // 排序：默认按包次顺序；点击「评分」表头在包次顺序与评分从高到低间切换
             let sortByRating = false;
-            const sortRow = document.createElement("div");
-            Object.assign(sortRow.style, {
-                display: "flex", alignItems: "center", gap: ".5rem",
-                margin: ".35rem 0 .5rem", fontSize: ".875rem", cursor: "pointer",
-            });
-            const sortCheckbox = document.createElement("input");
-            sortCheckbox.type = "checkbox";
-            sortCheckbox.id = "fsu-openpack-sort-rating";
-            sortCheckbox.style.cursor = "pointer";
-            const sortLabel = document.createElement("label");
-            sortLabel.htmlFor = sortCheckbox.id;
-            sortLabel.textContent = fy("openpack.sort.rating");
-            sortRow.appendChild(sortCheckbox);
-            sortRow.appendChild(sortLabel);
-            body.appendChild(sortRow);
             const list = events.createElementWithConfig("div", {
                 style: { maxHeight: "min(55vh, calc(90vh - 16rem))", overflow: "auto", textAlign: "left" },
             });
@@ -21435,16 +21420,6 @@
                 whiteSpace: index === 1 ? "normal" : "nowrap",
                 overflowWrap: index === 1 ? "anywhere" : "normal",
             });
-            const header = document.createElement("tr");
-            for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
-                const cell = document.createElement("th");
-                cell.textContent = fy(`openpack.column.${key}`);
-                styleCell(cell, index);
-                header.appendChild(cell);
-            }
-            table.appendChild(header);
-            const tbody = document.createElement("tbody");
-            table.appendChild(tbody);
             const sortedItems = () => {
                 if (!sortByRating) return report.items;
                 return report.items
@@ -21473,10 +21448,30 @@
                     tbody.appendChild(row);
                 }
             };
-            sortCheckbox.addEventListener("change", () => {
-                sortByRating = sortCheckbox.checked;
+            const header = document.createElement("tr");
+            const ratingHeader = document.createElement("th");
+            const refreshRatingHeader = () => {
+                ratingHeader.textContent = sortByRating
+                    ? `${fy("openpack.column.rating")} ↓`
+                    : fy("openpack.column.rating");
+            };
+            ratingHeader.style.cursor = "pointer";
+            ratingHeader.title = fy("openpack.sort.rating");
+            ratingHeader.addEventListener("click", () => {
+                sortByRating = !sortByRating;
+                refreshRatingHeader();
                 renderRows();
             });
+            for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
+                const cell = index === 2 ? ratingHeader : document.createElement("th");
+                styleCell(cell, index);
+                if (index !== 2) cell.textContent = fy(`openpack.column.${key}`);
+                header.appendChild(cell);
+            }
+            refreshRatingHeader();
+            table.appendChild(header);
+            const tbody = document.createElement("tbody");
+            table.appendChild(tbody);
             renderRows();
             list.appendChild(table);
             body.appendChild(list);
