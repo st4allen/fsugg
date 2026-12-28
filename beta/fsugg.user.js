@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.56
+// @version      27.1.2-beta.57
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -198,6 +198,7 @@
                     "conceptbuy",
                     "meetsreq",
                     "headentrance",
+                    "daily",
                 ],
                 info: [
                     "obj",
@@ -617,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.56";
+        const FSU_VERSION = "27.1.2-beta.57";
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -12067,9 +12068,6 @@
             if (!b.hasOwnProperty("card_style")) {
                 b["card_style"] = 2;
             }
-            // 每日金银铜一键完成：正式版暂不开放，设置页开关已隐藏，配置强制关闭，
-            // 即使用户在 beta 阶段存过 true 也不再生效；功能代码路径保留，后续可重新开放。
-            b["sbc_daily"] = false;
             for (let n in info.setfield) {
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;
