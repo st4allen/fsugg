@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.3-beta.60
+// @version      27.1.3-beta.61
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.3-beta.60";
+        const FSU_VERSION = "27.1.3-beta.61";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -1663,18 +1663,34 @@
         };
         //加载loading界面
         events.showLoader = () => {
-            document
-                .querySelector(".ut-click-shield")
-                .classList.add("showing", "fsu-loading");
-            document.querySelector(".loaderIcon").style.display = "block";
+            const shield = document.querySelector(".ut-click-shield");
+            const icon = document.querySelector(".loaderIcon");
+            if (shield) shield.classList.add("showing", "fsu-loading");
+            if (icon) icon.style.display = "block";
+            LOG.debug("sbc", "showLoader", {
+                hasShield: !!shield,
+                hasIcon: !!icon,
+                cls: shield ? String(shield.className) : null,
+                active: !!(autoSbcJob && autoSbcJob.active),
+            });
         };
 
         //隐藏loading界面
         events.hideLoader = () => {
-            document
-                .querySelector(".ut-click-shield")
-                .classList.remove("showing", "fsu-loading");
-            document.querySelector(".loaderIcon").style.display = "none";
+            //自动再来链运行期间保持常驻遮罩，收尾由 autoRepeatFinish/Stop 统一关闭
+            const keepOverlay = !!(autoSbcJob && autoSbcJob.active);
+            const shield = document.querySelector(".ut-click-shield");
+            const icon = document.querySelector(".loaderIcon");
+            if (!keepOverlay) {
+                if (shield) shield.classList.remove("showing", "fsu-loading");
+                if (icon) icon.style.display = "none";
+            }
+            LOG.debug("sbc", "hideLoader", {
+                keepOverlay,
+                hasShield: !!shield,
+                hasIcon: !!icon,
+                cls: shield ? String(shield.className) : null,
+            });
             if (info.run.template) {
                 info.run.template = false;
                 if (isPhone()) {
@@ -1712,7 +1728,7 @@
             if (info.run.openPacks) {
                 info.run.openPacks = false;
             }
-            events.changeLoadingText("loadingclose.text");
+            if (!keepOverlay) events.changeLoadingText("loadingclose.text");
         };
         //本地化文本显示程序
         const fy = function (p) {
@@ -15999,6 +16015,10 @@
             }
             job.remain--;
             job.ok++;
+            LOG.info("sbc", "自动再来轮次", {
+                ok: job.ok, total: job.total, remain: job.remain,
+                packs: job.packs, opened: job.opened,
+            });
             const freshSet = services.SBC.repository.getSetById(job.setId) || set;
             const fastInfo = info.base.fastsbc[`${job.challengeId}#${job.setId}`];
             const capacity = events.autoRepeatCapacity(freshSet, fastInfo);
@@ -16006,6 +16026,8 @@
                 events.autoRepeatFinish();
                 return;
             }
+            //视图切换后原生可能重建遮罩元素，重新拉起遮罩兜底，再刷新进度文字
+            events.showLoader();
             events.changeLoadingText(
                 ["autoRepeat.progress", String(job.ok), String(job.total)],
             );
