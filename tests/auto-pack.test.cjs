@@ -400,19 +400,20 @@ test("rating header click toggles between pack order and high-to-low rating, non
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
     const body = popup.getView().__msg;
     const table = body.children[2].children[0];
-    const ratingHeader = table.children[0].children[2];
+    const ratingBtn = f.buttons[0];
     const tbody = table.children[1];
     const names = () => tbody.children.map((row) => row.children[1].textContent);
+    const label = () => ratingBtn.getRootElement().textContent;
     // 默认包次顺序，表头无箭头
-    assert.equal(ratingHeader.textContent, "openpack.column.rating");
+    assert.equal(label(), "openpack.column.rating");
     assert.deepEqual(names(), ["C", "A", "Item", "B"]);
     // 点评分表头：评分降序，非物品排末尾，表头显示箭头
-    ratingHeader.listeners.click[0]();
-    assert.equal(ratingHeader.textContent, "openpack.column.rating ↓");
+    ratingBtn.click();
+    assert.equal(label(), "openpack.column.rating ↓");
     assert.deepEqual(names(), ["A", "B", "C", "Item"]);
     // 再点一次：恢复包次顺序
-    ratingHeader.listeners.click[0]();
-    assert.equal(ratingHeader.textContent, "openpack.column.rating");
+    ratingBtn.click();
+    assert.equal(label(), "openpack.column.rating");
     assert.deepEqual(names(), ["C", "A", "Item", "B"]);
 });
 

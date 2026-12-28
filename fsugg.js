@@ -21450,22 +21450,27 @@
             };
             const header = document.createElement("tr");
             const ratingHeader = document.createElement("th");
-            const refreshRatingHeader = () => {
-                ratingHeader.textContent = sortByRating
-                    ? `${fy("openpack.column.rating")} ↓`
-                    : fy("openpack.column.rating");
-            };
-            ratingHeader.style.cursor = "pointer";
-            ratingHeader.title = fy("openpack.sort.rating");
-            ratingHeader.addEventListener("click", () => {
+            const ratingBtn = events.createButton(new UTStandardButtonControl(), "", () => {
                 sortByRating = !sortByRating;
                 refreshRatingHeader();
                 renderRows();
+            }, "mini");
+            const refreshRatingHeader = () => {
+                ratingBtn.setText(sortByRating
+                    ? `${fy("openpack.column.rating")} ↓`
+                    : fy("openpack.column.rating"));
+            };
+            Object.assign(ratingBtn.getRootElement().style, {
+                background: "transparent", border: "0", margin: "0", padding: "0",
+                color: "inherit", font: "inherit", cursor: "pointer", width: "100%",
+                textAlign: "center",
             });
+            ratingHeader.title = fy("openpack.sort.rating");
             for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
                 const cell = index === 2 ? ratingHeader : document.createElement("th");
                 styleCell(cell, index);
-                if (index !== 2) cell.textContent = fy(`openpack.column.${key}`);
+                if (index === 2) cell.appendChild(ratingBtn.getRootElement());
+                else cell.textContent = fy(`openpack.column.${key}`);
                 header.appendChild(cell);
             }
             refreshRatingHeader();
