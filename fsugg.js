@@ -1663,18 +1663,34 @@
         };
         //加载loading界面
         events.showLoader = () => {
-            document
-                .querySelector(".ut-click-shield")
-                .classList.add("showing", "fsu-loading");
-            document.querySelector(".loaderIcon").style.display = "block";
+            const shield = document.querySelector(".ut-click-shield");
+            const icon = document.querySelector(".loaderIcon");
+            if (shield) shield.classList.add("showing", "fsu-loading");
+            if (icon) icon.style.display = "block";
+            LOG.debug("sbc", "showLoader", {
+                hasShield: !!shield,
+                hasIcon: !!icon,
+                cls: shield ? String(shield.className) : null,
+                active: !!(autoSbcJob && autoSbcJob.active),
+            });
         };
 
         //隐藏loading界面
         events.hideLoader = () => {
-            document
-                .querySelector(".ut-click-shield")
-                .classList.remove("showing", "fsu-loading");
-            document.querySelector(".loaderIcon").style.display = "none";
+            //自动再来链运行期间保持常驻遮罩，收尾由 autoRepeatFinish/Stop 统一关闭
+            const keepOverlay = !!(autoSbcJob && autoSbcJob.active);
+            const shield = document.querySelector(".ut-click-shield");
+            const icon = document.querySelector(".loaderIcon");
+            if (!keepOverlay) {
+                if (shield) shield.classList.remove("showing", "fsu-loading");
+                if (icon) icon.style.display = "none";
+            }
+            LOG.debug("sbc", "hideLoader", {
+                keepOverlay,
+                hasShield: !!shield,
+                hasIcon: !!icon,
+                cls: shield ? String(shield.className) : null,
+            });
             if (info.run.template) {
                 info.run.template = false;
                 if (isPhone()) {
@@ -1712,7 +1728,7 @@
             if (info.run.openPacks) {
                 info.run.openPacks = false;
             }
-            events.changeLoadingText("loadingclose.text");
+            if (!keepOverlay) events.changeLoadingText("loadingclose.text");
         };
         //本地化文本显示程序
         const fy = function (p) {
@@ -15999,6 +16015,10 @@
             }
             job.remain--;
             job.ok++;
+            LOG.info("sbc", "自动再来轮次", {
+                ok: job.ok, total: job.total, remain: job.remain,
+                packs: job.packs, opened: job.opened,
+            });
             const freshSet = services.SBC.repository.getSetById(job.setId) || set;
             const fastInfo = info.base.fastsbc[`${job.challengeId}#${job.setId}`];
             const capacity = events.autoRepeatCapacity(freshSet, fastInfo);
@@ -16006,6 +16026,8 @@
                 events.autoRepeatFinish();
                 return;
             }
+            //视图切换后原生可能重建遮罩元素，重新拉起遮罩兜底，再刷新进度文字
+            events.showLoader();
             events.changeLoadingText(
                 ["autoRepeat.progress", String(job.ok), String(job.total)],
             );
