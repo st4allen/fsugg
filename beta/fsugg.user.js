@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.2-beta.58
+// @version      27.1.2-beta.59
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.2-beta.58";
+        const FSU_VERSION = "27.1.2-beta.59";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -19668,8 +19668,16 @@
                             sum.packs += (packReport && packReport.opened) || 0;
                             sum.opened += opened.length;
                             LOG.info("sbc", "每日 SBC 奖励包已开", { set: set.name, packs: packReport && packReport.opened, cards: opened.length });
-                            if (packReport && (packReport.error || packReport.stopped)) {
-                                stop = fy(["daily.stop.nopack", packReport.error || ""]);
+                            if (packReport && packReport.error) {
+                                // 奖励包是提交成功后的收尾动作：分配后的只读核对偶发超时/失败
+                                // 不影响已完成的 SBC 进度，奖励卡留在未列表不会丢失；只记一条警告，
+                                // 继续后续轮次，不再中断整条链。
+                                LOG.warn("sbc", "每日 SBC 奖励包收尾异常，继续后续轮次", {
+                                    set: set.name, error: packReport.error,
+                                });
+                                sum.fails.push(`${set.name}: ${fy(["daily.stop.nopack", packReport.error])}`);
+                            } else if (packReport && packReport.stopped) {
+                                stop = fy("daily.stop.closed");
                                 break;
                             }
                         } else if (award) {
