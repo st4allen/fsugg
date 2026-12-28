@@ -380,7 +380,7 @@ test("summary lists all acquired players, scores and destinations, including bey
     const f = fixture();
     const items = Array.from({ length: 25 }, (_, i) => ({ pack: 1, name: `<Player ${i}>`, rating: 80 + i % 10, destination: "club" }));
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
-    const list = popup.getView().__msg.children[3];
+    const list = popup.getView().__msg.children[2];
     const table = list.children[0];
     const tbody = table.children[1];
     assert.equal(tbody.children.length, 25);
@@ -389,7 +389,7 @@ test("summary lists all acquired players, scores and destinations, including bey
     assert.equal(tbody.children[24].children[3].textContent, "openpack.destination.club");
 });
 
-test("summary sort toggle orders players by rating high to low, non-player items stay last and toggle back", () => {
+test("rating header click toggles between pack order and high-to-low rating, non-player items stay last", () => {
     const f = fixture();
     const items = [
         { pack: 1, name: "C", rating: 70, destination: "club" },
@@ -399,20 +399,20 @@ test("summary sort toggle orders players by rating high to low, non-player items
     ];
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
     const body = popup.getView().__msg;
-    const sortRow = body.children[2];
-    const checkbox = sortRow.children[0];
-    assert.equal(sortRow.children[1].textContent, "openpack.sort.rating");
-    const tbody = body.children[3].children[0].children[1];
+    const table = body.children[2].children[0];
+    const ratingHeader = table.children[0].children[2];
+    const tbody = table.children[1];
     const names = () => tbody.children.map((row) => row.children[1].textContent);
-    // 默认保持包次顺序
+    // 默认包次顺序，表头无箭头
+    assert.equal(ratingHeader.textContent, "openpack.column.rating");
     assert.deepEqual(names(), ["C", "A", "Item", "B"]);
-    // 勾选：评分降序，非球员（无评分）排末尾
-    checkbox.checked = true;
-    checkbox.listeners.change[0]();
+    // 点评分表头：评分降序，非物品排末尾，表头显示箭头
+    ratingHeader.listeners.click[0]();
+    assert.equal(ratingHeader.textContent, "openpack.column.rating ↓");
     assert.deepEqual(names(), ["A", "B", "C", "Item"]);
-    // 取消勾选：恢复包次顺序
-    checkbox.checked = false;
-    checkbox.listeners.change[0]();
+    // 再点一次：恢复包次顺序
+    ratingHeader.listeners.click[0]();
+    assert.equal(ratingHeader.textContent, "openpack.column.rating");
     assert.deepEqual(names(), ["C", "A", "Item", "B"]);
 });
 
@@ -425,7 +425,7 @@ test("summary keeps short columns on one line and preserves long names and safet
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 6, opened: 6, completed: 6, items, error: "", stopped: false });
     assert.equal(popup.getView().__msg.style.maxHeight, "calc(90vh - 12rem)");
     assert.equal(popup.getView().__msg.style.overflowY, "auto");
-    const list = popup.getView().__msg.children[3], table = list.children[0];
+    const list = popup.getView().__msg.children[2], table = list.children[0];
     assert.equal(list.style.overflow, "auto");
     assert.equal(list.style.maxHeight, "min(55vh, calc(90vh - 16rem))");
     assert.equal(table.style.fontSize, ".875rem");

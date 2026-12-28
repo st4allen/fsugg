@@ -21405,23 +21405,8 @@
                     : fy(report.stopped ? "openpack.paused" : "openpack.finished"),
                 style: { margin: ".35rem 0 .65rem", fontSize: ".9rem", lineHeight: "1.4" },
             }));
-            // 排序开关：默认按包次顺序，勾选后按球员评分从高到低
+            // 排序：默认按包次顺序；点击「评分」表头在包次顺序与评分从高到低间切换
             let sortByRating = false;
-            const sortRow = document.createElement("div");
-            Object.assign(sortRow.style, {
-                display: "flex", alignItems: "center", gap: ".5rem",
-                margin: ".35rem 0 .5rem", fontSize: ".875rem", cursor: "pointer",
-            });
-            const sortCheckbox = document.createElement("input");
-            sortCheckbox.type = "checkbox";
-            sortCheckbox.id = "fsu-openpack-sort-rating";
-            sortCheckbox.style.cursor = "pointer";
-            const sortLabel = document.createElement("label");
-            sortLabel.htmlFor = sortCheckbox.id;
-            sortLabel.textContent = fy("openpack.sort.rating");
-            sortRow.appendChild(sortCheckbox);
-            sortRow.appendChild(sortLabel);
-            body.appendChild(sortRow);
             const list = events.createElementWithConfig("div", {
                 style: { maxHeight: "min(55vh, calc(90vh - 16rem))", overflow: "auto", textAlign: "left" },
             });
@@ -21435,16 +21420,6 @@
                 whiteSpace: index === 1 ? "normal" : "nowrap",
                 overflowWrap: index === 1 ? "anywhere" : "normal",
             });
-            const header = document.createElement("tr");
-            for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
-                const cell = document.createElement("th");
-                cell.textContent = fy(`openpack.column.${key}`);
-                styleCell(cell, index);
-                header.appendChild(cell);
-            }
-            table.appendChild(header);
-            const tbody = document.createElement("tbody");
-            table.appendChild(tbody);
             const sortedItems = () => {
                 if (!sortByRating) return report.items;
                 return report.items
@@ -21473,10 +21448,30 @@
                     tbody.appendChild(row);
                 }
             };
-            sortCheckbox.addEventListener("change", () => {
-                sortByRating = sortCheckbox.checked;
+            const header = document.createElement("tr");
+            const ratingHeader = document.createElement("th");
+            const refreshRatingHeader = () => {
+                ratingHeader.textContent = sortByRating
+                    ? `${fy("openpack.column.rating")} ↓`
+                    : fy("openpack.column.rating");
+            };
+            ratingHeader.style.cursor = "pointer";
+            ratingHeader.title = fy("openpack.sort.rating");
+            ratingHeader.addEventListener("click", () => {
+                sortByRating = !sortByRating;
+                refreshRatingHeader();
                 renderRows();
             });
+            for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
+                const cell = index === 2 ? ratingHeader : document.createElement("th");
+                styleCell(cell, index);
+                if (index !== 2) cell.textContent = fy(`openpack.column.${key}`);
+                header.appendChild(cell);
+            }
+            refreshRatingHeader();
+            table.appendChild(header);
+            const tbody = document.createElement("tbody");
+            table.appendChild(tbody);
             renderRows();
             list.appendChild(table);
             body.appendChild(list);
