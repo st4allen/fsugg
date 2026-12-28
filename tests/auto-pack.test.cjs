@@ -96,8 +96,10 @@ function fixture(options = {}) {
         setTimeout(callback) { const timer = { callback }; timers.add(timer); return timer; },
         clearTimeout: (timer) => timers.delete(timer),
         ItemPile: { CLUB: 1, STORAGE: 2, TRANSFER: 3 }, PurchasePackType: { ALL: 0 },
+        INVENTORY_TIMEOUT: 45000,
         fy: (key) => Array.isArray(key) ? `${key[0]}: ${key.slice(1).join(", ")}` : key,
-        console: { error: (...args) => errors.push(args) },
+        LOG: { info() {}, warn() {}, error() {}, debug() {}, once() {}, path: (u) => u },
+        console: { error: (...args) => errors.push(args), log() {}, warn() {}, info() {}, debug() {} },
         repositories: {
             Store: { setDirty: () => calls.push(["dirty"]), myPacks: { values: () => packs } },
             Item: {
@@ -169,16 +171,29 @@ test("quantity and exact tradeability selection cannot buy a store pack or open 
     assert.equal(short.opened, 0);
 });
 
-test("invalid input and pending unassigned items stop before mutation", async () => {
+test("invalid input stops before mutation", async () => {
     for (const value of [0, -1, 1.5, NaN, "2"]) {
         const f = fixture(); await f.run(value);
         assert.equal(f.calls.length, 0); assert.equal(f.notices.length, 1);
     }
+});
+
+test("leftover player cards settle to club before opening; unsupported items still stop", async () => {
+    // 上一轮残留的玩家卡先归到俱乐部，清空未分配后继续开包，不自动卖/不丢弃。
     const f = fixture({ unassigned: [item(90)] });
     const result = await f.run();
-    assert.match(result.error, /unassigned/);
-    assert.ok(!f.calls.some(([name]) => name.startsWith("open ")));
-    assert.equal(f.popups.length, 1);
+    assert.equal(result.error, "");
+    assert.ok(f.calls.some(([name]) => name.startsWith("open ")));
+    assert.equal(f.unassigned().length, 0);
+
+    // 球员 picks 等不可自动处理的物品留在未分配，停下并提示手动处理。
+    const pick = item(99, { player: false, duplicate: true });
+    pick.isPlayerPickItem = () => true;
+    const g = fixture({ unassigned: [pick] });
+    const stopped = await g.run();
+    assert.match(stopped.error, /unassigned/);
+    assert.ok(!g.calls.some(([name]) => name.startsWith("open ")));
+    assert.equal(g.popups.length, 1);
 });
 
 test("full or unavailable storage/transfer stops before opening a pack", async () => {

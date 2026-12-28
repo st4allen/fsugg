@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.1
+// @version      27.1.2
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.1";
+        const FSU_VERSION = "27.1.2";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -4363,7 +4363,7 @@
                             method: "GET",
                             url: `https://www.fut.gg/api/fut/player-prices/${info.base.year}/?ids=${_.random(20000, 39999)}`,
                             anonymous: false, // 关键：利用当前页面的已存 Cookie
-                            timeout: 4000,
+                            timeout: 8000,
                             headers: {
                                 Accept: "application/json",
                                 Referer: window.location.origin, // 动态获取当前页面的 origin
@@ -11180,7 +11180,7 @@
             const requestQuotes = async (batch) => {
                 signal.throwIfAborted();
                 try {
-                    const prices = await events.getPriceForUrl(batch, { quiet: true, timeout: 15000 });
+                    const prices = await events.getPriceForUrl(batch, { quiet: true, timeout: 20000 });
                     signal.throwIfAborted();
                     for (const id of batch) {
                         const price = Number(prices[id]?.n);
@@ -18329,7 +18329,8 @@
         };
 
         //27.0.8 库存请求超时：手机端 EA 接口偶尔十几秒才返回，原先写死 8 秒会直接判失败
-        const INVENTORY_TIMEOUT = 30000;
+        //27.1.2 国内网络偏慢，库存/未分配/开包/分配等只读与收尾请求统一放宽到 45 秒；写操作不做自动重试。
+        const INVENTORY_TIMEOUT = 45000;
         //超时后自动重试一次，偶发的慢请求不至于直接判失败
         const readInventoryWithRetry = async (observableFactory, signal, label) => {
             let lastError;
@@ -18871,7 +18872,7 @@
                 quality: quality.map((q) => ({ values: q.values, scope: q.scope, count: q.count })),
             });
             const results = new Map();
-            const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+            const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
             let successes = 0;
             let lastError;
             for (let offset = 0; offset < queries.length && !requestSignal.aborted; offset += 3) {
@@ -19238,7 +19239,8 @@
 
         // ===== 每日 铜/银/金 升级 SBC 一键完成（beta） =====
         let dailyJob = null;
-        const dailyObs = (observable, ms = 15000) => {
+        //27.1.2 SBC 列表/加载/保存等请求超时放宽到 25 秒，适配国内慢网；保存/提交超时不会自动重试。
+        const dailyObs = (observable, ms = 25000) => {
             const owner = {};
             return new Promise((resolve) => {
                 const timer = setTimeout(
@@ -19471,7 +19473,7 @@
                 const reloadChallenge = async (repIdx) => {
                     let freshSet = set;
                     try {
-                        await dailyObs(services.SBC.requestSets(), 15000);
+                        await dailyObs(services.SBC.requestSets(), 25000);
                         const refreshed = services.SBC.repository.getSetById(set.id);
                         if (refreshed) freshSet = refreshed;
                     } catch (e) {
@@ -19649,7 +19651,7 @@
                                 services.UserSettings.getSBCValidationSkip(),
                                 services.Chemistry.isFeatureEnabled(),
                             ),
-                            20000,
+                            30000,
                         );
                         if (!sub.success) {
                             stop = fy(["daily.stop.submit", String(sub.status || (sub.error && sub.error.code) || "")]);
@@ -21057,6 +21059,29 @@
             if (!item.isDiscardable()) throw new Error(fy("openpack.unsupported"));
             return "discard";
         };
+        //27.1.2 开包前先安置上一轮残留的未分配玩家卡：归到俱乐部（不自动卖、不丢弃），
+        //清掉未分配后才能继续开包；球员 picks 与不可自动处理的物品保留在未分配，交给手动处理。
+        events.settleUnassignedToClub = async (signal) => {
+            const unassigned = await events.readAutoPackUnassigned(signal);
+            if (!unassigned.length) return [];
+            const toClub = [];
+            const leftover = [];
+            for (const item of unassigned) {
+                const isPick = typeof item.isPlayerPickItem === "function" && item.isPlayerPickItem();
+                if (!isPick && typeof item.isPlayer === "function" && item.isPlayer()) toClub.push(item);
+                else leftover.push(item);
+            }
+            if (toClub.length) {
+                console.log("[FSUGG][AutoPack] 安置上一轮残留未分配玩家卡到俱乐部", { count: toClub.length });
+                await readSbcInventoryResponse(
+                    services.Item.move(toClub, ItemPile.CLUB), signal, "assign leftover club",
+                );
+                const remaining = new Set((await events.readAutoPackUnassigned(signal)).map((item) => item.id));
+                const settled = toClub.filter((item) => !remaining.has(item.id)).length;
+                console.log("[FSUGG][AutoPack] 残留卡安置复查", { settled, leftover: remaining.size });
+            }
+            return leftover.length ? leftover : await events.readAutoPackUnassigned(signal);
+        };
         events.openPacks = async (packId, packName, packNum, tradable, opts = {}) => {
             if (autoPackJob) {
                 events.notice("openpack.busy", 2);
@@ -21075,7 +21100,8 @@
             const active = () => info.run.openPacks && cntlr.current() === controller;
             try {
                 if (!quiet) events.showLoader();
-                if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.unassigned.notice"));
+                const leftover0 = await events.settleUnassignedToClub(signal);
+                if (leftover0.length) throw new Error(fy("openpack.unassigned.notice"));
                 repositories.Store.setDirty();
                 await readSbcInventoryResponse(services.Store.getPacks(PurchasePackType.ALL, true, true), signal, "owned packs");
                 const packs = repositories.Store.myPacks.values().filter((pack) =>
@@ -21085,7 +21111,8 @@
                     if (!active()) { report.stopped = true; break; }
                     const capacities = await events.readAutoPackCapacity(signal);
                     if (!active()) { report.stopped = true; break; }
-                    if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.unassigned.notice"));
+                    const leftover1 = await events.settleUnassignedToClub(signal);
+                    if (leftover1.length) throw new Error(fy("openpack.unassigned.notice"));
                     if (!active()) { report.stopped = true; break; }
                     events.changeLoadingText(["openpack.progress.loadertext1", packName],
                         ["openpack.progress.loadertext2", report.opened + 1, packNum]);
@@ -21132,10 +21159,20 @@
                         await readSbcInventoryResponse(response, signal, `assign ${destination}`);
                         const remaining = new Set((await events.readAutoPackUnassigned(signal)).map((item) => item.id));
                         for (const row of batch) row.destination = remaining.has(row.id) ? "unassigned" : destination;
-                        if (batch.some((row) => row.destination === "unassigned")) throw new Error(fy("openpack.assignmentfailed"));
+                        const stuck = batch.filter((row) => row.destination === "unassigned");
+                        if (stuck.length) {
+                            console.warn("[FSUGG][AutoPack] 部分物品分配后仍在未分配列表", {
+                                destination, stuck: stuck.map((r) => ({ id: r.id, name: r.name })),
+                            });
+                            throw new Error(fy("openpack.assignmentfailed"));
+                        }
                         await events.wait(1, 1.5);
                     }
-                    if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.assignmentfailed"));
+                    const finalUnassigned = await events.readAutoPackUnassigned(signal);
+                    if (finalUnassigned.length) {
+                        console.warn("[FSUGG][AutoPack] 开包后仍有未分配物品", { ids: finalUnassigned.map((i) => i.id) });
+                        throw new Error(fy("openpack.assignmentfailed"));
+                    }
                     report.completed++;
                     if (!active()) { report.stopped = true; break; }
                     if (report.opened < packNum) await events.wait(1, 1.5);

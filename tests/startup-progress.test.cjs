@@ -65,7 +65,9 @@ function fixture({ cached = 0, storage = false } = {}) {
         UTSearchCriteriaDTO: class {}, UTServerSettingsRepository: { KEY: { STORAGE_PILE_ENABLED: "storage" } },
         ItemPile: { CLUB: "club" }, PileSearchType: { CLUB: "club" },
         AbortController, setTimeout, clearTimeout,
-        console: { warn: (...args) => warnings.push(args) },
+        INVENTORY_TIMEOUT: 45000,
+        LOG: { info() {}, warn() {}, error() {}, debug() {}, once() {}, path: (u) => u },
+        console: { warn: (...args) => warnings.push(args), log() {}, error() {}, info() {}, debug() {} },
     });
     vm.runInContext(block("        events.createLoadingProgress =", "        const dialogOptions ="), context);
     vm.runInContext(block("        const readSbcInventoryResponse =", "        events.readLockStorage ="), context);
