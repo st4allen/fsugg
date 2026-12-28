@@ -171,6 +171,15 @@ test("daily chain opens reward packs through the quiet pack pipeline without per
     assert.match(openPacks, /if \(!quiet\)/);
 });
 
+test("daily chain tolerates reward-pack failures and keeps going instead of breaking", () => {
+    const runner = block("        let dailyJob = null;", "        //24.20 临时解决秒数无法显示的问题");
+    // 提交成功后的开包收尾异常只记一条警告 fail，继续后续轮次，不中断整链
+    assert.match(runner, /每日 SBC 奖励包收尾异常，继续后续轮次/);
+    assert.match(runner, /sum\.fails\.push\(`\$\{set\.name\}: \$\{fy\(\["daily\.stop\.nopack/);
+    // 只有主动暂停/离开（stopped 且无 error）才停止
+    assert.match(runner, /else if \(packReport && packReport\.stopped\)/);
+});
+
 test("daily tier classifier returns the right bucket for names", () => {
     const runner = block("        events.dailyTier =", "        events.dailyAwardPack =");
     const f = vm.runInNewContext(

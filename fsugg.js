@@ -19668,8 +19668,16 @@
                             sum.packs += (packReport && packReport.opened) || 0;
                             sum.opened += opened.length;
                             LOG.info("sbc", "每日 SBC 奖励包已开", { set: set.name, packs: packReport && packReport.opened, cards: opened.length });
-                            if (packReport && (packReport.error || packReport.stopped)) {
-                                stop = fy(["daily.stop.nopack", packReport.error || ""]);
+                            if (packReport && packReport.error) {
+                                // 奖励包是提交成功后的收尾动作：分配后的只读核对偶发超时/失败
+                                // 不影响已完成的 SBC 进度，奖励卡留在未列表不会丢失；只记一条警告，
+                                // 继续后续轮次，不再中断整条链。
+                                LOG.warn("sbc", "每日 SBC 奖励包收尾异常，继续后续轮次", {
+                                    set: set.name, error: packReport.error,
+                                });
+                                sum.fails.push(`${set.name}: ${fy(["daily.stop.nopack", packReport.error])}`);
+                            } else if (packReport && packReport.stopped) {
+                                stop = fy("daily.stop.closed");
                                 break;
                             }
                         } else if (award) {
