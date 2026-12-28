@@ -3381,6 +3381,7 @@
             "openpack.column.name": ["球员／物品", "球員／物品", "Player / Item"],
             "openpack.column.rating": ["评分", "評分", "Rating"],
             "openpack.column.destination": ["去处", "去處", "To"],
+            "openpack.sort.rating": ["按评分从高到低", "按評分由高到低", "Sort by rating, high to low"],
             "openpack.destination.club": ["俱乐部", "俱樂部", "Club"],
             "openpack.destination.storage": ["SBC仓库", "SBC倉庫", "SBC storage"],
             "openpack.destination.transfer": ["转会清单", "轉會清單", "Transfer List"],
@@ -21404,6 +21405,23 @@
                     : fy(report.stopped ? "openpack.paused" : "openpack.finished"),
                 style: { margin: ".35rem 0 .65rem", fontSize: ".9rem", lineHeight: "1.4" },
             }));
+            // 排序开关：默认按包次顺序，勾选后按球员评分从高到低
+            let sortByRating = false;
+            const sortRow = document.createElement("div");
+            Object.assign(sortRow.style, {
+                display: "flex", alignItems: "center", gap: ".5rem",
+                margin: ".35rem 0 .5rem", fontSize: ".875rem", cursor: "pointer",
+            });
+            const sortCheckbox = document.createElement("input");
+            sortCheckbox.type = "checkbox";
+            sortCheckbox.id = "fsu-openpack-sort-rating";
+            sortCheckbox.style.cursor = "pointer";
+            const sortLabel = document.createElement("label");
+            sortLabel.htmlFor = sortCheckbox.id;
+            sortLabel.textContent = fy("openpack.sort.rating");
+            sortRow.appendChild(sortCheckbox);
+            sortRow.appendChild(sortLabel);
+            body.appendChild(sortRow);
             const list = events.createElementWithConfig("div", {
                 style: { maxHeight: "min(55vh, calc(90vh - 16rem))", overflow: "auto", textAlign: "left" },
             });
@@ -21425,19 +21443,41 @@
                 header.appendChild(cell);
             }
             table.appendChild(header);
-            for (const item of report.items) {
-                const row = document.createElement("tr");
-                for (const [index, value] of [item.pack, item.name, item.rating ?? "-", fy(`openpack.destination.${item.destination}`)].entries()) {
-                    const cell = document.createElement("td");
-                    cell.textContent = String(value);
-                    styleCell(cell, index);
-                    if (index === 3 && ["unassigned", "unknown"].includes(item.destination)) {
-                        Object.assign(cell.style, { width: "auto", whiteSpace: "normal", overflowWrap: "anywhere" });
+            const tbody = document.createElement("tbody");
+            table.appendChild(tbody);
+            const sortedItems = () => {
+                if (!sortByRating) return report.items;
+                return report.items
+                    .map((item, index) => ({ item, index }))
+                    .sort((a, b) => {
+                        const ra = a.item.rating == null ? -Infinity : Number(a.item.rating);
+                        const rb = b.item.rating == null ? -Infinity : Number(b.item.rating);
+                        if (rb !== ra) return rb - ra;
+                        return a.index - b.index;
+                    })
+                    .map((x) => x.item);
+            };
+            const renderRows = () => {
+                tbody.textContent = "";
+                for (const item of sortedItems()) {
+                    const row = document.createElement("tr");
+                    for (const [index, value] of [item.pack, item.name, item.rating ?? "-", fy(`openpack.destination.${item.destination}`)].entries()) {
+                        const cell = document.createElement("td");
+                        cell.textContent = String(value);
+                        styleCell(cell, index);
+                        if (index === 3 && ["unassigned", "unknown"].includes(item.destination)) {
+                            Object.assign(cell.style, { width: "auto", whiteSpace: "normal", overflowWrap: "anywhere" });
+                        }
+                        row.appendChild(cell);
                     }
-                    row.appendChild(cell);
+                    tbody.appendChild(row);
                 }
-                table.appendChild(row);
-            }
+            };
+            sortCheckbox.addEventListener("change", () => {
+                sortByRating = sortCheckbox.checked;
+                renderRows();
+            });
+            renderRows();
             list.appendChild(table);
             body.appendChild(list);
             popup.onExit.observe(popup, (sender) => {

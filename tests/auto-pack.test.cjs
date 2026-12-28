@@ -10,9 +10,13 @@ function block(start, end) {
     return source.slice(from, to);
 }
 class Element {
-    constructor() { this.children = []; this.style = {}; this.textContent = ""; }
-    appendChild(node) { this.children.push(node); return node; }
-    prepend(node) { this.children.unshift(node); }
+    constructor() { this._children = []; this.style = {}; this.listeners = {}; this._text = ""; }
+    get children() { return this._children; }
+    get textContent() { return this._text; }
+    set textContent(value) { this._text = String(value); this._children = []; }
+    appendChild(node) { this._children.push(node); return node; }
+    prepend(node) { this._children.unshift(node); }
+    addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); }
 }
 function item(id, { player = true, duplicate = false, untradeable = true, discardable = true, rating = 80 } = {}) {
     return {
@@ -376,11 +380,40 @@ test("summary lists all acquired players, scores and destinations, including bey
     const f = fixture();
     const items = Array.from({ length: 25 }, (_, i) => ({ pack: 1, name: `<Player ${i}>`, rating: 80 + i % 10, destination: "club" }));
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
-    const table = popup.getView().__msg.children[2].children[0];
-    assert.equal(table.children.length, 26);
-    assert.equal(table.children[25].children[1].textContent, "<Player 24>");
-    assert.equal(table.children[25].children[2].textContent, "84");
-    assert.equal(table.children[25].children[3].textContent, "openpack.destination.club");
+    const list = popup.getView().__msg.children[3];
+    const table = list.children[0];
+    const tbody = table.children[1];
+    assert.equal(tbody.children.length, 25);
+    assert.equal(tbody.children[24].children[1].textContent, "<Player 24>");
+    assert.equal(tbody.children[24].children[2].textContent, "84");
+    assert.equal(tbody.children[24].children[3].textContent, "openpack.destination.club");
+});
+
+test("summary sort toggle orders players by rating high to low, non-player items stay last and toggle back", () => {
+    const f = fixture();
+    const items = [
+        { pack: 1, name: "C", rating: 70, destination: "club" },
+        { pack: 1, name: "A", rating: 90, destination: "club" },
+        { pack: 1, name: "Item", rating: null, destination: "storage" },
+        { pack: 1, name: "B", rating: 84, destination: "club" },
+    ];
+    const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
+    const body = popup.getView().__msg;
+    const sortRow = body.children[2];
+    const checkbox = sortRow.children[0];
+    assert.equal(sortRow.children[1].textContent, "openpack.sort.rating");
+    const tbody = body.children[3].children[0].children[1];
+    const names = () => tbody.children.map((row) => row.children[1].textContent);
+    // 默认保持包次顺序
+    assert.deepEqual(names(), ["C", "A", "Item", "B"]);
+    // 勾选：评分降序，非球员（无评分）排末尾
+    checkbox.checked = true;
+    checkbox.listeners.change[0]();
+    assert.deepEqual(names(), ["A", "B", "C", "Item"]);
+    // 取消勾选：恢复包次顺序
+    checkbox.checked = false;
+    checkbox.listeners.change[0]();
+    assert.deepEqual(names(), ["C", "A", "Item", "B"]);
 });
 
 test("summary keeps short columns on one line and preserves long names and safety warnings", () => {
@@ -392,12 +425,13 @@ test("summary keeps short columns on one line and preserves long names and safet
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 6, opened: 6, completed: 6, items, error: "", stopped: false });
     assert.equal(popup.getView().__msg.style.maxHeight, "calc(90vh - 12rem)");
     assert.equal(popup.getView().__msg.style.overflowY, "auto");
-    const list = popup.getView().__msg.children[2], table = list.children[0];
+    const list = popup.getView().__msg.children[3], table = list.children[0];
     assert.equal(list.style.overflow, "auto");
     assert.equal(list.style.maxHeight, "min(55vh, calc(90vh - 16rem))");
     assert.equal(table.style.fontSize, ".875rem");
     assert.equal(table.style.lineHeight, "1.35");
-    for (const [index, row] of table.children.slice(1).entries()) {
+    const tbody = table.children[1];
+    for (const [index, row] of tbody.children.entries()) {
         assert.equal(row.children[0].style.whiteSpace, "nowrap");
         assert.equal(row.children[2].style.whiteSpace, "nowrap");
         assert.equal(row.children[1].textContent, items[index].name);
