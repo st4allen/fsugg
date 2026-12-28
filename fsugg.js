@@ -11013,6 +11013,10 @@
             .fsu-daily-bar > button.btn-standard { flex: 0 0 auto; width: auto; min-width: 5.5rem; white-space: nowrap; }
             .fsu-daily-opt { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; font-size: .9rem; color: #f2f2f2; }
             .fsu-daily-opt input { width: 1rem; height: 1rem; }
+            .fsu-sort-opt { display: flex; align-items: center; gap: .5rem; width: 100%; margin: .15rem 0 .55rem; padding: .25rem 0; background: transparent !important; border: 0 !important; font-size: .9rem; color: #f2f2f2; text-align: left; }
+            .fsu-sort-opt .fsu-sort-box { width: 1rem; height: 1rem; border: 1px solid #9aa7ad; border-radius: .25rem; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; font-size: .8rem; line-height: 1; }
+            .fsu-sort-opt.on .fsu-sort-box { background: #65d8ce; border-color: #65d8ce; color: #0b1f1d; }
+            .fsu-sort-opt .fsu-sort-text { flex: 1 1 auto; white-space: normal; }
         `);
         GM_addStyle(`
             button.currency.call-to-action.fsu-challengefastbtn.fsu-quick-sbc-button {
@@ -21449,35 +21453,35 @@
                 }
             };
             const header = document.createElement("tr");
-            const ratingHeader = document.createElement("th");
-            const ratingBtn = events.createButton(new UTStandardButtonControl(), "", () => {
-                sortByRating = !sortByRating;
-                refreshRatingHeader();
-                renderRows();
-            }, "mini");
-            const refreshRatingHeader = () => {
-                ratingBtn.setText(sortByRating
-                    ? `${fy("openpack.column.rating")} ↓`
-                    : fy("openpack.column.rating"));
-            };
-            Object.assign(ratingBtn.getRootElement().style, {
-                background: "transparent", border: "0", margin: "0", padding: "0",
-                color: "inherit", font: "inherit", cursor: "pointer", width: "100%",
-                textAlign: "center",
-            });
-            ratingHeader.title = fy("openpack.sort.rating");
             for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
-                const cell = index === 2 ? ratingHeader : document.createElement("th");
+                const cell = document.createElement("th");
+                cell.textContent = fy(`openpack.column.${key}`);
                 styleCell(cell, index);
-                if (index === 2) cell.appendChild(ratingBtn.getRootElement());
-                else cell.textContent = fy(`openpack.column.${key}`);
                 header.appendChild(cell);
             }
-            refreshRatingHeader();
             table.appendChild(header);
             const tbody = document.createElement("tbody");
             table.appendChild(tbody);
             renderRows();
+            // 排序开关：一行 checkbox 样式；点击在评分降序与包次顺序间切换（走 EA 原生按钮 TAP 链路，避免裸 input 事件被吞）
+            const sortRow = events.createButton(new UTStandardButtonControl(), "", () => {
+                sortByRating = !sortByRating;
+                refreshSortRow();
+                renderRows();
+            }, "fsu-sort-opt");
+            const sortBox = document.createElement("span");
+            sortBox.className = "fsu-sort-box";
+            const sortText = document.createElement("span");
+            sortText.className = "fsu-sort-text";
+            sortText.textContent = fy("openpack.sort.rating");
+            sortRow.getRootElement().appendChild(sortBox);
+            sortRow.getRootElement().appendChild(sortText);
+            const refreshSortRow = () => {
+                sortRow.getRootElement().classList.toggle("on", sortByRating);
+                sortBox.textContent = sortByRating ? "✓" : "";
+            };
+            refreshSortRow();
+            list.appendChild(sortRow.getRootElement());
             list.appendChild(table);
             body.appendChild(list);
             popup.onExit.observe(popup, (sender) => {

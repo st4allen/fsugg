@@ -10,7 +10,15 @@ function block(start, end) {
     return source.slice(from, to);
 }
 class Element {
-    constructor() { this._children = []; this.style = {}; this.listeners = {}; this._text = ""; }
+    constructor() {
+        this._children = []; this.style = {}; this.listeners = {}; this._text = ""; this._classes = new Set();
+        this.classList = {
+            add: (c) => this._classes.add(c),
+            remove: (c) => this._classes.delete(c),
+            contains: (c) => this._classes.has(c),
+            toggle: (c, force) => { const next = force ?? !this._classes.has(c); next ? this._classes.add(c) : this._classes.delete(c); return next; },
+        };
+    }
     get children() { return this._children; }
     get textContent() { return this._text; }
     set textContent(value) { this._text = String(value); this._children = []; }
@@ -381,7 +389,7 @@ test("summary lists all acquired players, scores and destinations, including bey
     const items = Array.from({ length: 25 }, (_, i) => ({ pack: 1, name: `<Player ${i}>`, rating: 80 + i % 10, destination: "club" }));
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
     const list = popup.getView().__msg.children[2];
-    const table = list.children[0];
+    const table = list.children[1];
     const tbody = table.children[1];
     assert.equal(tbody.children.length, 25);
     assert.equal(tbody.children[24].children[1].textContent, "<Player 24>");
@@ -389,7 +397,7 @@ test("summary lists all acquired players, scores and destinations, including bey
     assert.equal(tbody.children[24].children[3].textContent, "openpack.destination.club");
 });
 
-test("rating header click toggles between pack order and high-to-low rating, non-player items stay last", () => {
+test("sort checkbox row toggles between pack order and high-to-low rating, non-player items stay last", () => {
     const f = fixture();
     const items = [
         { pack: 1, name: "C", rating: 70, destination: "club" },
@@ -398,22 +406,25 @@ test("rating header click toggles between pack order and high-to-low rating, non
         { pack: 1, name: "B", rating: 84, destination: "club" },
     ];
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 1, opened: 1, completed: 1, items, error: "", stopped: false });
-    const body = popup.getView().__msg;
-    const table = body.children[2].children[0];
-    const ratingBtn = f.buttons[0];
+    const list = popup.getView().__msg.children[2];
+    const sortRow = f.buttons[0];
+    const sortBox = sortRow.getRootElement().children[0];
+    const sortText = sortRow.getRootElement().children[1];
+    const table = list.children[1];
     const tbody = table.children[1];
     const names = () => tbody.children.map((row) => row.children[1].textContent);
-    const label = () => ratingBtn.getRootElement().textContent;
-    // 默认包次顺序，表头无箭头
-    assert.equal(label(), "openpack.column.rating");
+    // 默认包次顺序，勾选框为空，评分表头为纯文字
+    assert.equal(sortText.textContent, "openpack.sort.rating");
+    assert.equal(sortBox.textContent, "");
+    assert.equal(table.children[0].children[2].textContent, "openpack.column.rating");
     assert.deepEqual(names(), ["C", "A", "Item", "B"]);
-    // 点评分表头：评分降序，非物品排末尾，表头显示箭头
-    ratingBtn.click();
-    assert.equal(label(), "openpack.column.rating ↓");
+    // 勾选：评分降序，非物品排末尾，勾选框打勾
+    sortRow.click();
+    assert.equal(sortBox.textContent, "✓");
     assert.deepEqual(names(), ["A", "B", "C", "Item"]);
-    // 再点一次：恢复包次顺序
-    ratingBtn.click();
-    assert.equal(label(), "openpack.column.rating");
+    // 取消勾选：恢复包次顺序
+    sortRow.click();
+    assert.equal(sortBox.textContent, "");
     assert.deepEqual(names(), ["C", "A", "Item", "B"]);
 });
 
@@ -426,7 +437,7 @@ test("summary keeps short columns on one line and preserves long names and safet
     const popup = f.events.showAutoPackSummary({ packName: "Pack", requested: 6, opened: 6, completed: 6, items, error: "", stopped: false });
     assert.equal(popup.getView().__msg.style.maxHeight, "calc(90vh - 12rem)");
     assert.equal(popup.getView().__msg.style.overflowY, "auto");
-    const list = popup.getView().__msg.children[2], table = list.children[0];
+    const list = popup.getView().__msg.children[2], table = list.children[1];
     assert.equal(list.style.overflow, "auto");
     assert.equal(list.style.maxHeight, "min(55vh, calc(90vh - 16rem))");
     assert.equal(table.style.fontSize, ".875rem");
