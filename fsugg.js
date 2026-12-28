@@ -198,6 +198,7 @@
                     "conceptbuy",
                     "meetsreq",
                     "headentrance",
+                    "daily",
                 ],
                 info: [
                     "obj",
@@ -12067,9 +12068,6 @@
             if (!b.hasOwnProperty("card_style")) {
                 b["card_style"] = 2;
             }
-            // 每日金银铜一键完成：正式版暂不开放，设置页开关已隐藏，配置强制关闭，
-            // 即使用户在 beta 阶段存过 true 也不再生效；功能代码路径保留，后续可重新开放。
-            b["sbc_daily"] = false;
             for (let n in info.setfield) {
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;

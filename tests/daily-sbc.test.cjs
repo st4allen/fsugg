@@ -82,8 +82,8 @@ test("hub bar is hooked into the SBC views; no dedicated daily category is injec
     assert.match(populate, /events\.dailyBar\(this, e\)/);
 });
 
-test("daily SBC feature is hidden in stable: toggle removed, config forced off", () => {
-    // 正式版暂不开放：设置分组不再注册 daily 开关，UI 上不渲染
+test("daily SBC feature is re-enabled: toggle registered in settings, default on, gates retained", () => {
+    // 设置分组注册 daily 开关，UI 上可渲染
     const setfieldStart = source.indexOf("setfield: {");
     const open = source.indexOf("{", setfieldStart);
     let depth = 0, i = open;
@@ -93,11 +93,11 @@ test("daily SBC feature is hidden in stable: toggle removed, config forced off",
         if (c === "}") { depth--; if (depth === 0) break; }
     }
     const setfield = vm.runInNewContext(`(${source.slice(open, i + 1)})`);
-    assert.ok(!setfield.sbc.includes("daily"));
+    assert.ok(setfield.sbc.includes("daily"));
 
-    // 配置强制关闭：beta 阶段存过的开启状态也不再生效
+    // 配置不再强制关闭：缺省值由 setfield 默认填充（非 card_other 默认为 true）
     const init = block("set.init = function () {", "set.save = function");
-    assert.match(init, /b\["sbc_daily"\] = false/);
+    assert.doesNotMatch(init, /b\["sbc_daily"\] = false/);
     assert.doesNotMatch(init, /sbcDailyOn/);
 
     // 横条渲染、一键运行两处门控仍保留（代码路径未删）
