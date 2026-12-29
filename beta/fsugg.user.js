@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.3-beta.65
+// @version      27.1.3-beta.66
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.3-beta.65";
+        const FSU_VERSION = "27.1.3-beta.66";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -1298,7 +1298,10 @@
 
         //26.02 添加loading文本事件
         events.addLoadingElment = () => {
-            if (!info.base.close) {
+            const shield = document.querySelector(".ut-click-shield");
+            if (!shield) return;
+            //遮罩层被原生重建/重置后，旧关闭按钮元素可能已脱离当前 shield，需重新挂载
+            if (!info.base.close || !shield.contains(info.base.close.__root)) {
                 info.base.close = events.createButton(
                     new UTButtonControl(),
                     fy("loadingclose.text"),
@@ -1665,11 +1668,17 @@
         events.showLoader = () => {
             const shield = document.querySelector(".ut-click-shield");
             const icon = document.querySelector(".loaderIcon");
-            if (shield) shield.classList.add("showing", "fsu-loading");
+            if (shield) {
+                //先清掉重复/残留的 fsu-loading 标识再重加，避免原生重置后 class 叠加
+                shield.classList.remove("fsu-loading");
+                shield.classList.add("showing", "fsu-loading");
+            }
             if (icon) icon.style.display = "block";
+            events.addLoadingElment();
             LOG.debug("sbc", "showLoader", {
                 hasShield: !!shield,
                 hasIcon: !!icon,
+                shieldConnected: shield ? shield.isConnected : false,
                 cls: shield ? String(shield.className) : null,
                 active: !!(autoSbcJob && autoSbcJob.active),
             });
@@ -15720,6 +15729,8 @@
                                                                         autoSbcJob &&
                                                                         autoSbcJob.active
                                                                     ) {
+                                                                        //原生提交回调可能已把遮罩隐藏，先兜底拉起再推进下一轮
+                                                                        events.showLoader();
                                                                         events.autoRepeatOnSuccess(
                                                                             newChallenge,
                                                                             SBCSetEntity,
@@ -16038,6 +16049,7 @@
             );
             await events.wait(1.5, 2.5);
             if (!autoSbcJob || !autoSbcJob.active) return;
+            events.showLoader();
             events.isSBCCache(job.setId, job.challengeId);
         };
         events.showRewardsView = (set) => {
