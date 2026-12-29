@@ -91,7 +91,7 @@
 - 发布管线验证版本：用于端到端确认 CI、标签、GitHub Release 与 GitHub Pages 部署链路，内容与下方 `Unreleased` 相同，未新增功能。
 - 正式首发仍计划为27.1.0；本版本在 Releases 中应勾选“Pre-release”，不替代首发说明。
 
-## Unreleased
+## 27.1.2 — 2026-12-29
 
 ### 每日 铜／银／金 升级 SBC（beta）
 
