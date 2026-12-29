@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.1
+// @version      27.1.2
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -196,6 +196,7 @@
                     "conceptbuy",
                     "meetsreq",
                     "headentrance",
+                    "daily",
                 ],
                 info: [
                     "obj",
@@ -615,7 +616,15 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.1";
+        const FSU_VERSION = "27.1.2";
+        // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
+        // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
+        info.IS_BETA = /-beta\./.test(
+            (typeof GM_info !== "undefined" && GM_info?.script?.version) || FSU_VERSION,
+        );
+        // 未就绪（WIP）功能清单：登记的配置键默认关闭，且仅在 beta 通道出现；
+        // 正式版（stable / GF）构建自动隐藏。功能准备好进正式：从清单移除即可，门控无需再改。
+        info.WIP_FEATURES = ["sbc_daily"];
         const LOG_MAX = 500;
         const LOG_START = Date.now();
         const logBuffer = [];
@@ -1287,7 +1296,10 @@
 
         //26.02 添加loading文本事件
         events.addLoadingElment = () => {
-            if (!info.base.close) {
+            const shield = document.querySelector(".ut-click-shield");
+            if (!shield) return;
+            //遮罩层被原生重建/重置后，旧关闭按钮元素可能已脱离当前 shield，需重新挂载
+            if (!info.base.close || !shield.contains(info.base.close.__root)) {
                 info.base.close = events.createButton(
                     new UTButtonControl(),
                     fy("loadingclose.text"),
@@ -1652,18 +1664,40 @@
         };
         //加载loading界面
         events.showLoader = () => {
-            document
-                .querySelector(".ut-click-shield")
-                .classList.add("showing", "fsu-loading");
-            document.querySelector(".loaderIcon").style.display = "block";
+            const shield = document.querySelector(".ut-click-shield");
+            const icon = document.querySelector(".loaderIcon");
+            if (shield) {
+                //先清掉重复/残留的 fsu-loading 标识再重加，避免原生重置后 class 叠加
+                shield.classList.remove("fsu-loading");
+                shield.classList.add("showing", "fsu-loading");
+            }
+            if (icon) icon.style.display = "block";
+            events.addLoadingElment();
+            LOG.debug("sbc", "showLoader", {
+                hasShield: !!shield,
+                hasIcon: !!icon,
+                shieldConnected: shield ? shield.isConnected : false,
+                cls: shield ? String(shield.className) : null,
+                active: !!(autoSbcJob && autoSbcJob.active),
+            });
         };
 
         //隐藏loading界面
         events.hideLoader = () => {
-            document
-                .querySelector(".ut-click-shield")
-                .classList.remove("showing", "fsu-loading");
-            document.querySelector(".loaderIcon").style.display = "none";
+            //自动再来链运行期间保持常驻遮罩，收尾由 autoRepeatFinish/Stop 统一关闭
+            const keepOverlay = !!(autoSbcJob && autoSbcJob.active);
+            const shield = document.querySelector(".ut-click-shield");
+            const icon = document.querySelector(".loaderIcon");
+            if (!keepOverlay) {
+                if (shield) shield.classList.remove("showing", "fsu-loading");
+                if (icon) icon.style.display = "none";
+            }
+            LOG.debug("sbc", "hideLoader", {
+                keepOverlay,
+                hasShield: !!shield,
+                hasIcon: !!icon,
+                cls: shield ? String(shield.className) : null,
+            });
             if (info.run.template) {
                 info.run.template = false;
                 if (isPhone()) {
@@ -1701,7 +1735,7 @@
             if (info.run.openPacks) {
                 info.run.openPacks = false;
             }
-            events.changeLoadingText("loadingclose.text");
+            if (!keepOverlay) events.changeLoadingText("loadingclose.text");
         };
         //本地化文本显示程序
         const fy = function (p) {
@@ -3340,10 +3374,21 @@
             "openpack.summary": ["已开启 %1 / %2 个包，完整处理 %3 个。", "已開啟 %1 / %2 個包，完整處理 %3 個。", "Opened %1 / %2 packs; fully processed %3."],
             "openpack.finished": ["指定数量已成功开完并处理。", "指定數量已成功開完並處理。", "Requested packs opened and processed successfully."],
             "openpack.paused": ["已暂停或离开页面；不会继续开启下一包。", "已暫停或離開頁面；不會繼續開啟下一包。", "Paused or left the page; no further packs will be opened."],
+            "autoRepeat.button": ["自动再来", "自動再來", "Repeat"],
+            "autoRepeat.label": ["自动再来次数", "自動再來次數", "Repeat rounds"],
+            "autoRepeat.openpack": ["自动开奖励包", "自動開獎勵包", "Auto open reward pack"],
+            "autoRepeat.title": ["自动再来完成", "自動再來完成", "Auto Repeat Finished"],
+            "autoRepeat.summary": ["完成 %1 / %2 轮", "完成 %1 / %2 輪", "Completed %1 / %2 rounds"],
+            "autoRepeat.invalid": ["请输入有效的轮次（1-%1）。", "請輸入有效的輪次（1-%1）。", "Enter a valid rounds value (1-%1)."],
+            "autoRepeat.progress": ["自动再来 第 %1/%2 轮", "自動再來 第 %1/%2 輪", "Auto repeat round %1/%2"],
+            "autoRepeat.nopack": ["奖励包未找到，已保留未开。", "獎勵包未找到，已保留未開。", "Reward pack not found; kept unopened."],
+            "autoRepeat.fails": ["失败：%1", "失敗：%1", "Failed: %1"],
+            "autoRepeat.pack": ["开包 %1 个，获得 %2 张", "開包 %1 個，獲得 %2 張", "Opened %1 packs, got %2 items"],
             "openpack.column.pack": ["包次", "包次", "Pack"],
             "openpack.column.name": ["球员／物品", "球員／物品", "Player / Item"],
             "openpack.column.rating": ["评分", "評分", "Rating"],
             "openpack.column.destination": ["去处", "去處", "To"],
+            "openpack.sort.rating": ["按评分从高到低", "按評分由高到低", "Sort by rating, high to low"],
             "openpack.destination.club": ["俱乐部", "俱樂部", "Club"],
             "openpack.destination.storage": ["SBC仓库", "SBC倉庫", "SBC storage"],
             "openpack.destination.transfer": ["转会清单", "轉會清單", "Transfer List"],
@@ -4342,7 +4387,7 @@
                             method: "GET",
                             url: `https://www.fut.gg/api/fut/player-prices/${info.base.year}/?ids=${_.random(20000, 39999)}`,
                             anonymous: false, // 关键：利用当前页面的已存 Cookie
-                            timeout: 4000,
+                            timeout: 8000,
                             headers: {
                                 Accept: "application/json",
                                 Referer: window.location.origin, // 动态获取当前页面的 origin
@@ -10975,6 +11020,10 @@
             .fsu-daily-bar > button.btn-standard { flex: 0 0 auto; width: auto; min-width: 5.5rem; white-space: nowrap; }
             .fsu-daily-opt { display: flex; align-items: center; gap: .5rem; margin: .6rem 0; font-size: .9rem; color: #f2f2f2; }
             .fsu-daily-opt input { width: 1rem; height: 1rem; }
+            .fsu-sort-opt { display: flex; align-items: center; gap: .5rem; width: 100%; margin: .15rem 0 .55rem; padding: .25rem 0; background: transparent !important; border: 0 !important; font-size: .9rem; color: #f2f2f2; text-align: left; }
+            .fsu-sort-opt .fsu-sort-box { width: 1rem; height: 1rem; border: 1px solid #9aa7ad; border-radius: .25rem; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; font-size: .8rem; line-height: 1; }
+            .fsu-sort-opt.on .fsu-sort-box { background: #65d8ce; border-color: #65d8ce; color: #0b1f1d; }
+            .fsu-sort-opt .fsu-sort-text { flex: 1 1 auto; white-space: normal; }
         `);
         GM_addStyle(`
             button.currency.call-to-action.fsu-challengefastbtn.fsu-quick-sbc-button {
@@ -11159,7 +11208,7 @@
             const requestQuotes = async (batch) => {
                 signal.throwIfAborted();
                 try {
-                    const prices = await events.getPriceForUrl(batch, { quiet: true, timeout: 15000 });
+                    const prices = await events.getPriceForUrl(batch, { quiet: true, timeout: 20000 });
                     signal.throwIfAborted();
                     for (const id of batch) {
                         const price = Number(prices[id]?.n);
@@ -11734,6 +11783,8 @@
                     lb.classList.add("fsu-setbox");
                     this[`_${n}`] = {};
                     for (let i of info.setfield[n]) {
+                        const cfgKey = `${n}_${i}`;
+                        if (info.WIP_FEATURES.includes(cfgKey) && !info.IS_BETA) continue;
                         this[`_${n}`][i] = set.addToggle(n, i);
                         lb.appendChild(this[`_${n}`][i].getRootElement());
                     }
@@ -12055,14 +12106,11 @@
             if (!b.hasOwnProperty("card_style")) {
                 b["card_style"] = 2;
             }
-            // 每日金银铜一键完成：正式版暂不开放，设置页开关已隐藏，配置强制关闭，
-            // 即使用户在 beta 阶段存过 true 也不再生效；功能代码路径保留，后续可重新开放。
-            b["sbc_daily"] = false;
             for (let n in info.setfield) {
                 for (let i of info.setfield[n]) {
                     let c = `${n}_${i}`;
                     if (!b.hasOwnProperty(c)) {
-                        b[c] = c !== "card_other";
+                        b[c] = info.WIP_FEATURES.includes(c) ? false : c !== "card_other";
                     }
                 }
             }
@@ -13791,6 +13839,7 @@
             }
             if (info.build.ignorepos) {
                 log("plan.unavailable", { reason: "no-valid-rating-plan" }, "warn");
+                LOG.warn("sbc", "补全无达标评分方案", { target, vacancies: vacancies.length, existingRatings });
                 return;
             }
 
@@ -13851,6 +13900,7 @@
             }
             if (!selected) {
                 log("plan.unavailable", { reason: "position-or-rating-constraints" }, "warn");
+                LOG.warn("sbc", "补全位置/评分约束无解", { target, vacancies: vacancies.length, existingRatings });
                 return;
             }
 
@@ -13903,6 +13953,7 @@
             const previous = getPlayers();
             let appliedKey;
             let stage = "apply";
+            let diag = null;
             pendingSbcCompletions.add(squad);
             try {
                 log("apply.start", {
@@ -13913,6 +13964,21 @@
                 events.showLoader();
                 squad.setPlayers(players.slice(), true);
                 appliedKey = squadKey();
+                // 保存前诊断：本地近似评分 / EA 原生评分 / 达标状态一起落 LOG，反馈导出可定位“评分差 1 分被后端拒”。
+                try {
+                    const rules = getSbcInventoryRules(challenge);
+                    const ratingRule = rules.find((r) => r.key === "TEAM_RATING");
+                    const targetRating = ratingRule ? Number(ratingRule.values[0]) : null;
+                    const slotRatings = squad.getPlayers().map((slot) => slot.item?.rating);
+                    const localRating = events.teamRatingCount(slotRatings.filter(Number.isFinite));
+                    let nativeRating = null, meets = null, metCount = null;
+                    try { nativeRating = squad.getRating(); } catch (_) {}
+                    try { meets = challenge.meetsRequirements(); metCount = challenge.getNumberOfRequirementsMet?.(); } catch (_) {}
+                    diag = { challenge: challenge.id, targetRating, localRating, nativeRating, meets, metCount, ratings: slotRatings };
+                    LOG.warn("sbc", "补全保存前诊断", diag);
+                } catch (diagErr) {
+                    LOG.debug("sbc", "补全保存前诊断采集失败", { err: String(diagErr) });
+                }
                 log("apply.result", { players: events.sbcCompletionSnapshot(squad) });
                 const rejectedSlots = squad.getNonBrickSlots()
                     .filter((slot) => itemKey(slot.getItem()) !== itemKey(players[slot.index]));
@@ -13932,6 +13998,11 @@
                 log("failed", {
                     stage, message: error.message, stack: error.stack, status: error.status, code: error.code,
                 }, "error");
+                LOG.error("sbc", "补全保存失败", {
+                    ...(diag || {}),
+                    status: error.status, code: error.code,
+                    message: String(error.message || error),
+                });
                 if (challenge.squad === squad && (appliedKey === undefined || appliedKey === squadKey())) {
                     log("rollback.start");
                     try {
@@ -13958,8 +14029,10 @@
                 challenge.onDataChange.notify({ squad });
                 events.saveOldSquad(squad, false);
                 events.notice("notice.templatesuccess", 0);
+                LOG.info("sbc", "补全保存成功，阵容已回写", { challenge: challenge.id, submitted: false });
                 log("completed", { challengeId: challenge.id, submitted: false });
             } else {
+                LOG.warn("sbc", "补全保存成功但前端跳过回写", { challenge: challenge.id });
                 log("refresh.skipped", { reason: "challenge-changed", saved: true }, "warn");
             }
         };
@@ -15483,6 +15556,7 @@
                             view.setInteractionState(true);
                             events.hideLoader();
                             events.notice("fastsbc.loadfailed", 2);
+                            events.autoRepeatStop("fastsbc.error_2");
                             events.refreshQuickSbcTiles();
                             return;
                         }
@@ -15612,6 +15686,9 @@
                                                                 .Alerts
                                                                 .SBC_UNTRADEABLE_NOT_ALLOWED,
                                                         );
+                                                        events.autoRepeatStop(
+                                                            "fastsbc.error_3",
+                                                        );
                                                     } else if (
                                                         JSUtils.isValid(
                                                             SBCSetEntity,
@@ -15647,6 +15724,16 @@
                                                                     newChallenge
                                                                 ) {
                                                                     if (
+                                                                        autoSbcJob &&
+                                                                        autoSbcJob.active
+                                                                    ) {
+                                                                        //原生提交回调可能已把遮罩隐藏，先兜底拉起再推进下一轮
+                                                                        events.showLoader();
+                                                                        events.autoRepeatOnSuccess(
+                                                                            newChallenge,
+                                                                            SBCSetEntity,
+                                                                        );
+                                                                    } else if (
                                                                         0 <
                                                                         newChallenge
                                                                             .awards
@@ -15780,6 +15867,9 @@
                                                                             ],
                                                                         );
                                                                     }
+                                                                    events.autoRepeatStop(
+                                                                        "fastsbc.error_5",
+                                                                    );
                                                                 }
                                                             },
                                                         );
@@ -15790,15 +15880,24 @@
                                                             .Alerts
                                                             .SBC_INELIGIBLE_SQUAD,
                                                     );
+                                                    events.autoRepeatStop(
+                                                        "fastsbc.error_3",
+                                                    );
                                                 }
                                             } else {
                                                 events.notice(
                                                     "fastsbc.error_3",
                                                     2,
                                                 );
+                                                events.autoRepeatStop(
+                                                    "fastsbc.error_3",
+                                                );
                                             }
                                         } else {
                                             events.notice("fastsbc.error_1", 2);
+                                            events.autoRepeatStop(
+                                                "fastsbc.error_1",
+                                            );
                                         }
                                     } else {
                                         let errorCode = 1;
@@ -15813,6 +15912,9 @@
                                         events.notice(
                                             `fastsbc.error_${errorCode}`,
                                             2,
+                                        );
+                                        events.autoRepeatStop(
+                                            `fastsbc.error_${errorCode}`,
                                         );
                                     }
                                 },
@@ -15834,6 +15936,7 @@
                                 UINotificationType.NEGATIVE,
                             ]));
                         events.hideLoader();
+                        events.autoRepeatStop("fastsbc.error_2");
                     }
                 },
             );
@@ -15852,6 +15955,101 @@
         };
         //SBC完成后的奖励弹窗
         //24.20 新插入在一键完成后出现的弹层
+        //自动再来：单档重复挑战按设定轮次链式提交，失败即停
+        let autoSbcJob = null;
+        events.autoRepeatCapacity = (set, fastInfo) => {
+            if (!set) return 0;
+            const controllerType =
+                cntlr.current().className == "UTSBCHubViewController"
+                    ? 1
+                    : cntlr.current().className.includes("UTUnassignedItems")
+                      ? 2
+                      : 0;
+            const fastCount = events.fastSBCQuantity(
+                controllerType == 1,
+                _.filter(
+                    repositories.Item.getUnassignedItems(),
+                    (item) => item.isPlayer() && item.duplicateId !== 0,
+                ),
+                fastInfo,
+            ) - 1;
+            return Math.max(0, fastCount);
+        };
+        events.autoRepeatStop = (reason) => {
+            if (autoSbcJob && autoSbcJob.active) {
+                autoSbcJob.stopped = true;
+                if (reason) autoSbcJob.fails.push(String(reason));
+                LOG.warn("sbc", "自动再来停止", { reason: String(reason || "") });
+                events.autoRepeatFinish();
+            }
+        };
+        events.autoRepeatFinish = () => {
+            const job = autoSbcJob;
+            if (!job) return;
+            job.active = false;
+            autoSbcJob = null;
+            events.hideLoader();
+            events.showAutoRepeatSummary(job);
+            LOG.info("sbc", "自动再来结束", {
+                ok: job.ok, total: job.total, packs: job.packs, opened: job.opened,
+                fails: job.fails.length,
+            });
+        };
+        events.autoRepeatOnSuccess = async (challenge, set) => {
+            const job = autoSbcJob;
+            if (!job || !job.active) return;
+            if (job.autoOpenPack) {
+                const award = Array.isArray(challenge.awards)
+                    ? challenge.awards.find((a) => a && a.isPack)
+                    : null;
+                if (award) {
+                    try {
+                        const packName = services.Localization.localize(
+                            `FUT_STORE_PACK_${award.value}_NAME`,
+                        );
+                        const rep = await events.openPacks(
+                            award.value, packName, 1, !!award.tradable, { quiet: true },
+                        );
+                        job.packs += (rep && rep.opened) || 0;
+                        job.opened += ((rep && rep.items) || []).length;
+                        if (rep && (rep.error || rep.stopped)) {
+                            job.stopped = true;
+                            job.fails.push(String(rep.error || ""));
+                        }
+                    } catch (err) {
+                        job.stopped = true;
+                        job.fails.push(String((err && err.message) || err));
+                        LOG.error("sbc", "自动再来开包失败", {
+                            message: String((err && err.message) || err),
+                        });
+                    }
+                } else {
+                    events.notice("autoRepeat.nopack", 1);
+                }
+            }
+            job.remain--;
+            job.ok++;
+            LOG.info("sbc", "自动再来轮次", {
+                ok: job.ok, total: job.total, remain: job.remain,
+                packs: job.packs, opened: job.opened,
+            });
+            const freshSet = services.SBC.repository.getSetById(job.setId) || set;
+            const fastInfo = info.base.fastsbc[`${job.challengeId}#${job.setId}`];
+            const capacity = events.autoRepeatCapacity(freshSet, fastInfo);
+            if (job.remain <= 0 || job.stopped || capacity < 1) {
+                events.autoRepeatFinish();
+                return;
+            }
+            //视图切换后原生可能重建遮罩元素，重新拉起遮罩兜底，再刷新进度文字
+            events.showLoader();
+            events.changeLoadingText(
+                ["autoRepeat.progress", String(job.ok), String(job.total)],
+            );
+            await events.wait(1.5, 2.5);
+            if (!autoSbcJob || !autoSbcJob.active) return;
+            events.showLoader();
+            events.isSBCCache(job.setId, job.challengeId);
+        };
         events.showRewardsView = (set) => {
             var rewardsController = new UTGameRewardsViewController(set.awards);
             (rewardsController.init(),
@@ -15877,26 +16075,193 @@
                         fastInfo,
                     ) - 1;
                 if (fastInfo && fastCount >= 1) {
+                    const footer = rewardsController
+                        .getView()
+                        .getRootElement()
+                        .querySelector("footer");
+
+                    const jobActive = !!(autoSbcJob && autoSbcJob.active);
+                    let numberInput = null;
+                    let openPackToggle = null;
+
+                    // 轮次输入框行（自动运行中显示进度）
+                    const qtyRow = document.createElement("div");
+                    qtyRow.className = "fsu-autorepeat-qty-row";
+                    Object.assign(qtyRow.style, {
+                        display: "flex",
+                        alignItems: "center",
+                        gap: ".5rem",
+                        width: "100%",
+                        marginTop: ".5rem",
+                        boxSizing: "border-box",
+                    });
+                    if (jobActive) {
+                        const progress = document.createElement("div");
+                        progress.textContent = fy([
+                            "autoRepeat.progress",
+                            String(autoSbcJob.total - autoSbcJob.remain + 1),
+                            String(autoSbcJob.total),
+                        ]);
+                        Object.assign(progress.style, {
+                            flex: "1 1 auto",
+                            minWidth: "0",
+                            textAlign: "center",
+                            fontSize: ".9rem",
+                            color: "#f4f6f8",
+                        });
+                        qtyRow.appendChild(progress);
+                    } else {
+                        const qtyLabel = document.createElement("span");
+                        qtyLabel.textContent = fy("autoRepeat.label");
+                        Object.assign(qtyLabel.style, {
+                            flex: "0 0 auto",
+                            minWidth: "0",
+                            whiteSpace: "nowrap",
+                            fontSize: ".85rem",
+                            color: "#a6a6a1",
+                        });
+                        qtyRow.appendChild(qtyLabel);
+
+                        numberInput = new UTNumericInputSpinnerControl();
+                        numberInput.init();
+                        numberInput._currencyInput.roundToNearestStep = (t) => t;
+                        numberInput._currencyInput.increase = function (e) {
+                            this.value = (JSUtils.isNumber(e) ? e : this.value) + 1;
+                        };
+                        numberInput._currencyInput.decrease = function (e) {
+                            this.value = (JSUtils.isNumber(e) ? e : this.value) - 1;
+                        };
+                        Object.assign(numberInput.getRootElement().style, {
+                            display: "grid",
+                            gridTemplateColumns: "2.5rem minmax(0, 1fr) 2.5rem",
+                            flex: "1 1 auto",
+                            minWidth: "0",
+                            boxSizing: "border-box",
+                            height: "2.75rem",
+                            margin: "0",
+                            border: "1px solid rgba(255,255,255,.18)",
+                            borderRadius: ".5rem",
+                            overflow: "hidden",
+                        });
+                        Object.assign(numberInput._decrementBtn.getRootElement().style, {
+                            position: "static", gridColumn: "1", gridRow: "1",
+                            alignItems: "center", justifyContent: "center",
+                            height: "100%", width: "100%", margin: "0", padding: "0",
+                            borderRadius: "0",
+                        });
+                        Object.assign(numberInput._incrementBtn.getRootElement().style, {
+                            position: "static", gridColumn: "3", gridRow: "1",
+                            alignItems: "center", justifyContent: "center",
+                            height: "100%", width: "100%", margin: "0", padding: "0",
+                            borderRadius: "0",
+                        });
+                        Object.assign(numberInput._currencyInput.getRootElement().style, {
+                            position: "static", gridColumn: "2", gridRow: "1",
+                            boxSizing: "border-box", height: "100%", width: "100%",
+                            minWidth: "0", margin: "0", border: "0",
+                            backgroundImage: "none", backgroundColor: "#222",
+                            color: "#f4f6f8", padding: "0", textAlign: "center",
+                            fontSize: "1.1rem", fontWeight: "600",
+                        });
+                        numberInput.setMaxValue(fastCount);
+                        numberInput.setMinValue(1);
+                        numberInput.setValue(1);
+                        qtyRow.appendChild(numberInput.getRootElement());
+
+                        const maxBtn = events.createButton(
+                            new UTStandardButtonControl(),
+                            fy("openpack.max"),
+                            () => numberInput.setValue(fastCount),
+                            "call-to-action mini",
+                        );
+                        Object.assign(maxBtn.getRootElement().style, {
+                            flex: "0 0 auto",
+                            boxSizing: "border-box",
+                            height: "2.75rem",
+                            width: "auto",
+                            minWidth: "3.5rem",
+                            margin: "0",
+                            padding: "0 .65rem",
+                            borderRadius: ".5rem",
+                            fontSize: ".85rem",
+                            fontWeight: "600",
+                            whiteSpace: "nowrap",
+                        });
+                        qtyRow.appendChild(maxBtn.getRootElement());
+
+                        openPackToggle = events.createToggle(
+                            fy("autoRepeat.openpack"),
+                            () => {},
+                        );
+                        openPackToggle.toggle(false);
+                        Object.assign(openPackToggle.__root.style, {
+                            width: "100%",
+                            boxSizing: "border-box",
+                            marginTop: ".35rem",
+                        });
+                    }
+                    footer.appendChild(qtyRow);
+                    if (openPackToggle) footer.appendChild(openPackToggle.__root);
+
                     tryAgainBtn = events.createButton(
                         new UTCurrencyButtonControl(),
-                        fy("trypack.button.again") + `(${fastCount})`,
+                        jobActive
+                            ? fy([
+                                "autoRepeat.progress",
+                                String(autoSbcJob.total - autoSbcJob.remain + 1),
+                                String(autoSbcJob.total),
+                            ])
+                            : fy("autoRepeat.button"),
                         () => {
+                            if (autoSbcJob && autoSbcJob.active) {
+                                events.notice("openpack.busy", 2);
+                                return;
+                            }
+                            const raw = Number(numberInput.getValue());
+                            const max = Math.max(1, fastCount);
+                            if (!Number.isInteger(raw) || raw < 1 || raw > max) {
+                                events.notice(["autoRepeat.invalid", String(max)], 2);
+                                return;
+                            }
+                            const openPack = openPackToggle
+                                ? openPackToggle.getToggleState()
+                                : false;
+                            autoSbcJob = {
+                                active: true,
+                                setId: set.id,
+                                challengeId: challenge.id,
+                                remain: raw,
+                                total: raw,
+                                autoOpenPack: openPack,
+                                ok: 0,
+                                packs: 0,
+                                opened: 0,
+                                fails: [],
+                                stopped: false,
+                            };
+                            LOG.info("sbc", "自动再来启动", {
+                                set: set.id, challenge: challenge.id,
+                                rounds: raw, openPack,
+                            });
+                            events.showLoader();
+                            events.changeLoadingText(
+                                ["autoRepeat.progress", "1", String(raw)],
+                            );
                             rewardsController.onBackButton();
                             events.isSBCCache(set.id, challenge.id);
                         },
                         "call-to-action fsu-challengefastbtn",
                     );
+                    events.setQuickSbcButtonDetails(
+                        tryAgainBtn,
+                        events.getFastSbcSubText(fastInfo),
+                    );
                     Object.assign(tryAgainBtn.getRootElement().style, {
                         marginTop: ".5rem",
                         width: "100%",
                     });
-                    events.setQuickSbcButtonDetails(tryAgainBtn,
-                        events.getFastSbcSubText(fastInfo));
-                    rewardsController
-                        .getView()
-                        .getRootElement()
-                        .querySelector("footer")
-                        .appendChild(tryAgainBtn.getRootElement());
+                    footer.appendChild(tryAgainBtn.getRootElement());
+
                 }
             }
             //25.21 领取并发送球员到俱乐部按钮添加
@@ -15941,6 +16306,9 @@
             console.log(rewardsController);
             console.log(set);
             repositories.Item.setDirty(ItemPile.PURCHASED);
+            if (autoSbcJob && autoSbcJob.active && !tryAgainBtn) {
+                events.autoRepeatFinish();
+            }
             setTimeout(() => {
                 console.log(_.first(set.challenges.values()).isCompleted());
                 if (
@@ -17998,7 +18366,8 @@
         };
 
         //27.0.8 库存请求超时：手机端 EA 接口偶尔十几秒才返回，原先写死 8 秒会直接判失败
-        const INVENTORY_TIMEOUT = 30000;
+        //27.1.2 国内网络偏慢，库存/未分配/开包/分配等只读与收尾请求统一放宽到 45 秒；写操作不做自动重试。
+        const INVENTORY_TIMEOUT = 45000;
         //超时后自动重试一次，偶发的慢请求不至于直接判失败
         const readInventoryWithRetry = async (observableFactory, signal, label) => {
             let lastError;
@@ -18540,7 +18909,7 @@
                 quality: quality.map((q) => ({ values: q.values, scope: q.scope, count: q.count })),
             });
             const results = new Map();
-            const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+            const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
             let successes = 0;
             let lastError;
             for (let offset = 0; offset < queries.length && !requestSignal.aborted; offset += 3) {
@@ -18907,7 +19276,8 @@
 
         // ===== 每日 铜/银/金 升级 SBC 一键完成（beta） =====
         let dailyJob = null;
-        const dailyObs = (observable, ms = 15000) => {
+        //27.1.2 SBC 列表/加载/保存等请求超时放宽到 25 秒，适配国内慢网；保存/提交超时不会自动重试。
+        const dailyObs = (observable, ms = 25000) => {
             const owner = {};
             return new Promise((resolve) => {
                 const timer = setTimeout(
@@ -18972,9 +19342,14 @@
             const bar = document.querySelector(".fsu-daily-bar");
             if (bar && bar._fsuDailyText) bar._fsuDailyText.textContent = text;
         };
+        // 功能开关判断：WIP 功能仅在 beta 通道生效；非 WIP 功能按配置值。
+        events.featureOn = (cfgKey) => {
+            if (info.WIP_FEATURES.includes(cfgKey)) return info.IS_BETA && !!info.set[cfgKey];
+            return !!info.set[cfgKey];
+        };
         events.dailyBar = (view, displayed) => {
             try {
-                if (!info.set.sbc_daily) {
+                if (!events.featureOn("sbc_daily")) {
                     const off = view._fsuDailyBar || document.querySelector(".fsu-daily-bar");
                     if (off) off.remove();
                     view._fsuDailyBar = null;
@@ -19056,7 +19431,7 @@
             gPopupClickShield.setActivePopup(popup);
         };
         events.dailyRun = () => {
-            if (!info.set.sbc_daily) return;
+            if (!events.featureOn("sbc_daily")) return;
             if (dailyJob) { events.notice("openpack.busy", 2); return; }
             const sets = _.sortBy(
                 events.dailySets().filter((s) => events.dailyLeft(s) > 0),
@@ -19135,7 +19510,7 @@
                 const reloadChallenge = async (repIdx) => {
                     let freshSet = set;
                     try {
-                        await dailyObs(services.SBC.requestSets(), 15000);
+                        await dailyObs(services.SBC.requestSets(), 25000);
                         const refreshed = services.SBC.repository.getSetById(set.id);
                         if (refreshed) freshSet = refreshed;
                     } catch (e) {
@@ -19313,7 +19688,7 @@
                                 services.UserSettings.getSBCValidationSkip(),
                                 services.Chemistry.isFeatureEnabled(),
                             ),
-                            20000,
+                            30000,
                         );
                         if (!sub.success) {
                             stop = fy(["daily.stop.submit", String(sub.status || (sub.error && sub.error.code) || "")]);
@@ -19332,8 +19707,16 @@
                             sum.packs += (packReport && packReport.opened) || 0;
                             sum.opened += opened.length;
                             LOG.info("sbc", "每日 SBC 奖励包已开", { set: set.name, packs: packReport && packReport.opened, cards: opened.length });
-                            if (packReport && (packReport.error || packReport.stopped)) {
-                                stop = fy(["daily.stop.nopack", packReport.error || ""]);
+                            if (packReport && packReport.error) {
+                                // 奖励包是提交成功后的收尾动作：分配后的只读核对偶发超时/失败
+                                // 不影响已完成的 SBC 进度，奖励卡留在未列表不会丢失；只记一条警告，
+                                // 继续后续轮次，不再中断整条链。
+                                LOG.warn("sbc", "每日 SBC 奖励包收尾异常，继续后续轮次", {
+                                    set: set.name, error: packReport.error,
+                                });
+                                sum.fails.push(`${set.name}: ${fy(["daily.stop.nopack", packReport.error])}`);
+                            } else if (packReport && packReport.stopped) {
+                                stop = fy("daily.stop.closed");
                                 break;
                             }
                         } else if (award) {
@@ -20713,6 +21096,29 @@
             if (!item.isDiscardable()) throw new Error(fy("openpack.unsupported"));
             return "discard";
         };
+        //27.1.2 开包前先安置上一轮残留的未分配玩家卡：归到俱乐部（不自动卖、不丢弃），
+        //清掉未分配后才能继续开包；球员 picks 与不可自动处理的物品保留在未分配，交给手动处理。
+        events.settleUnassignedToClub = async (signal) => {
+            const unassigned = await events.readAutoPackUnassigned(signal);
+            if (!unassigned.length) return [];
+            const toClub = [];
+            const leftover = [];
+            for (const item of unassigned) {
+                const isPick = typeof item.isPlayerPickItem === "function" && item.isPlayerPickItem();
+                if (!isPick && typeof item.isPlayer === "function" && item.isPlayer()) toClub.push(item);
+                else leftover.push(item);
+            }
+            if (toClub.length) {
+                console.log("[FSUGG][AutoPack] 安置上一轮残留未分配玩家卡到俱乐部", { count: toClub.length });
+                await readSbcInventoryResponse(
+                    services.Item.move(toClub, ItemPile.CLUB), signal, "assign leftover club",
+                );
+                const remaining = new Set((await events.readAutoPackUnassigned(signal)).map((item) => item.id));
+                const settled = toClub.filter((item) => !remaining.has(item.id)).length;
+                console.log("[FSUGG][AutoPack] 残留卡安置复查", { settled, leftover: remaining.size });
+            }
+            return leftover.length ? leftover : await events.readAutoPackUnassigned(signal);
+        };
         events.openPacks = async (packId, packName, packNum, tradable, opts = {}) => {
             if (autoPackJob) {
                 events.notice("openpack.busy", 2);
@@ -20731,7 +21137,8 @@
             const active = () => info.run.openPacks && cntlr.current() === controller;
             try {
                 if (!quiet) events.showLoader();
-                if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.unassigned.notice"));
+                const leftover0 = await events.settleUnassignedToClub(signal);
+                if (leftover0.length) throw new Error(fy("openpack.unassigned.notice"));
                 repositories.Store.setDirty();
                 await readSbcInventoryResponse(services.Store.getPacks(PurchasePackType.ALL, true, true), signal, "owned packs");
                 const packs = repositories.Store.myPacks.values().filter((pack) =>
@@ -20741,7 +21148,8 @@
                     if (!active()) { report.stopped = true; break; }
                     const capacities = await events.readAutoPackCapacity(signal);
                     if (!active()) { report.stopped = true; break; }
-                    if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.unassigned.notice"));
+                    const leftover1 = await events.settleUnassignedToClub(signal);
+                    if (leftover1.length) throw new Error(fy("openpack.unassigned.notice"));
                     if (!active()) { report.stopped = true; break; }
                     events.changeLoadingText(["openpack.progress.loadertext1", packName],
                         ["openpack.progress.loadertext2", report.opened + 1, packNum]);
@@ -20788,10 +21196,20 @@
                         await readSbcInventoryResponse(response, signal, `assign ${destination}`);
                         const remaining = new Set((await events.readAutoPackUnassigned(signal)).map((item) => item.id));
                         for (const row of batch) row.destination = remaining.has(row.id) ? "unassigned" : destination;
-                        if (batch.some((row) => row.destination === "unassigned")) throw new Error(fy("openpack.assignmentfailed"));
+                        const stuck = batch.filter((row) => row.destination === "unassigned");
+                        if (stuck.length) {
+                            console.warn("[FSUGG][AutoPack] 部分物品分配后仍在未分配列表", {
+                                destination, stuck: stuck.map((r) => ({ id: r.id, name: r.name })),
+                            });
+                            throw new Error(fy("openpack.assignmentfailed"));
+                        }
                         await events.wait(1, 1.5);
                     }
-                    if ((await events.readAutoPackUnassigned(signal)).length) throw new Error(fy("openpack.assignmentfailed"));
+                    const finalUnassigned = await events.readAutoPackUnassigned(signal);
+                    if (finalUnassigned.length) {
+                        console.warn("[FSUGG][AutoPack] 开包后仍有未分配物品", { ids: finalUnassigned.map((i) => i.id) });
+                        throw new Error(fy("openpack.assignmentfailed"));
+                    }
                     report.completed++;
                     if (!active()) { report.stopped = true; break; }
                     if (report.opened < packNum) await events.wait(1, 1.5);
@@ -21001,6 +21419,8 @@
                     : fy(report.stopped ? "openpack.paused" : "openpack.finished"),
                 style: { margin: ".35rem 0 .65rem", fontSize: ".9rem", lineHeight: "1.4" },
             }));
+            // 排序：默认按包次顺序；点击「评分」表头在包次顺序与评分从高到低间切换
+            let sortByRating = false;
             const list = events.createElementWithConfig("div", {
                 style: { maxHeight: "min(55vh, calc(90vh - 16rem))", overflow: "auto", textAlign: "left" },
             });
@@ -21014,6 +21434,34 @@
                 whiteSpace: index === 1 ? "normal" : "nowrap",
                 overflowWrap: index === 1 ? "anywhere" : "normal",
             });
+            const sortedItems = () => {
+                if (!sortByRating) return report.items;
+                return report.items
+                    .map((item, index) => ({ item, index }))
+                    .sort((a, b) => {
+                        const ra = a.item.rating == null ? -Infinity : Number(a.item.rating);
+                        const rb = b.item.rating == null ? -Infinity : Number(b.item.rating);
+                        if (rb !== ra) return rb - ra;
+                        return a.index - b.index;
+                    })
+                    .map((x) => x.item);
+            };
+            const renderRows = () => {
+                tbody.textContent = "";
+                for (const item of sortedItems()) {
+                    const row = document.createElement("tr");
+                    for (const [index, value] of [item.pack, item.name, item.rating ?? "-", fy(`openpack.destination.${item.destination}`)].entries()) {
+                        const cell = document.createElement("td");
+                        cell.textContent = String(value);
+                        styleCell(cell, index);
+                        if (index === 3 && ["unassigned", "unknown"].includes(item.destination)) {
+                            Object.assign(cell.style, { width: "auto", whiteSpace: "normal", overflowWrap: "anywhere" });
+                        }
+                        row.appendChild(cell);
+                    }
+                    tbody.appendChild(row);
+                }
+            };
             const header = document.createElement("tr");
             for (const [index, key] of ["pack", "name", "rating", "destination"].entries()) {
                 const cell = document.createElement("th");
@@ -21022,19 +21470,28 @@
                 header.appendChild(cell);
             }
             table.appendChild(header);
-            for (const item of report.items) {
-                const row = document.createElement("tr");
-                for (const [index, value] of [item.pack, item.name, item.rating ?? "-", fy(`openpack.destination.${item.destination}`)].entries()) {
-                    const cell = document.createElement("td");
-                    cell.textContent = String(value);
-                    styleCell(cell, index);
-                    if (index === 3 && ["unassigned", "unknown"].includes(item.destination)) {
-                        Object.assign(cell.style, { width: "auto", whiteSpace: "normal", overflowWrap: "anywhere" });
-                    }
-                    row.appendChild(cell);
-                }
-                table.appendChild(row);
-            }
+            const tbody = document.createElement("tbody");
+            table.appendChild(tbody);
+            renderRows();
+            // 排序开关：一行 checkbox 样式；点击在评分降序与包次顺序间切换（走 EA 原生按钮 TAP 链路，避免裸 input 事件被吞）
+            const sortRow = events.createButton(new UTStandardButtonControl(), "", () => {
+                sortByRating = !sortByRating;
+                refreshSortRow();
+                renderRows();
+            }, "fsu-sort-opt");
+            const sortBox = document.createElement("span");
+            sortBox.className = "fsu-sort-box";
+            const sortText = document.createElement("span");
+            sortText.className = "fsu-sort-text";
+            sortText.textContent = fy("openpack.sort.rating");
+            sortRow.getRootElement().appendChild(sortBox);
+            sortRow.getRootElement().appendChild(sortText);
+            const refreshSortRow = () => {
+                sortRow.getRootElement().classList.toggle("on", sortByRating);
+                sortBox.textContent = sortByRating ? "✓" : "";
+            };
+            refreshSortRow();
+            list.appendChild(sortRow.getRootElement());
             list.appendChild(table);
             body.appendChild(list);
             popup.onExit.observe(popup, (sender) => {
@@ -21042,6 +21499,44 @@
                 const controller = cntlr.current();
                 if (typeof controller.getStorePacks === "function") controller.getStorePacks(true);
             });
+            gPopupClickShield.setActivePopup(popup);
+            return popup;
+        };
+
+        events.showAutoRepeatSummary = (job) => {
+            const options = [{ labelEnum: enums.UIDialogOptions.OK }];
+            const popup = new EADialogViewController({
+                dialogOptions: options,
+                message: "",
+                title: fy("autoRepeat.title"),
+                type: EADialogView.Type.MESSAGE,
+            });
+            popup._fsuDialogOptions = options;
+            popup.init();
+            const body = popup.getView().__msg;
+            Object.assign(body.style, {
+                padding: "0 clamp(.5rem, 3vw, 2rem)",
+                maxHeight: "calc(90vh - 12rem)",
+                overflowY: "auto",
+            });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy(["autoRepeat.summary", String(job.ok), String(job.total)]),
+                style: { fontSize: ".9rem", lineHeight: "1.4" },
+            }));
+            if (job.packs > 0 || job.opened > 0) {
+                body.appendChild(events.createElementWithConfig("div", {
+                    textContent: fy(["autoRepeat.pack", String(job.packs), String(job.opened)]),
+                    style: { margin: ".35rem 0", fontSize: ".9rem", lineHeight: "1.4", color: "#a6a6a1" },
+                }));
+            }
+            if (job.fails && job.fails.length) {
+                for (const f of job.fails.slice(0, 10)) {
+                    body.appendChild(events.createElementWithConfig("div", {
+                        textContent: fy(["autoRepeat.fails", fy(f)]),
+                        style: { margin: ".2rem 0", fontSize: ".85rem", lineHeight: "1.4", color: "#d21433" },
+                    }));
+                }
+            }
             gPopupClickShield.setActivePopup(popup);
             return popup;
         };
