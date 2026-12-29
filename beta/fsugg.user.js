@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.3-beta.67
+// @version      27.1.3-beta.68
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.3-beta.67";
+        const FSU_VERSION = "27.1.3-beta.68";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -762,9 +762,8 @@
             }
         };
         // silent=true 时不弹全局通知（用于弹窗内自行反馈），返回是否复制成功
-        events.copyLogs = (silent = false) =>
+        events.copyText = (text, silent = false) =>
             new Promise((resolve) => {
-                const text = LOG.export();
                 const done = () => {
                     if (!silent) events.notice("log.copied", 0);
                     resolve(true);
@@ -779,6 +778,7 @@
                     copyLogsFallback(text, done, fail);
                 }
             });
+        events.copyLogs = (silent = false) => events.copyText(LOG.export(), silent);
         LOG.info("boot", "日志系统已启动", { version: FSU_VERSION, max: LOG_MAX });
         events.createLoadingProgress = () => {
             const layer = getAppMain()._UINotificationLayer.getView();
@@ -2281,6 +2281,10 @@
             "support.bilibiliDesc": ["B站主页", "B站主頁", "Bilibili profile"],
             "support.douyin": ["抖音", "抖音", "Douyin"],
             "support.douyinDesc": ["抖音主页", "抖音主頁", "Douyin profile"],
+            "support.wechat": ["微信公众号", "微信公眾號", "WeChat Official Account"],
+            "support.wechatDesc": ["关注公众号：主打心平气和", "關注公眾號：主打心平氣和", "Follow: 主打心平气和"],
+            "support.wechatCopy": ["复制公众号名", "複製公眾號名", "Copy account name"],
+            "support.wechatCopied": ["已复制", "已複製", "Copied"],
             "support.sponsor": ["赞赏作者", "讚賞作者", "Sponsor author"],
             "support.sponsorDesc": ["自愿赞赏，支持项目维护", "自願讚賞，支持項目維護", "Optional sponsor to support maintenance"],
             "notice.viewnotready": ["页面尚未准备好，请返回后重试。", "頁面尚未準備好，請返回後重試。", "The page is not ready. Go back and try again."],
@@ -9355,6 +9359,8 @@
                 "https://github.com/st4allen/fsugg/blob/main/docs/misc/sponsor.md",
             BILIBILI: "https://space.bilibili.com/278129481",
             DOUYIN: "https://v.douyin.com/lhZ2aZ0g2PE/",
+            WECHAT_MP: "https://mp.weixin.qq.com/s/EP1C7AXjTaUdGOnpQWN8fw",
+            WECHAT_NAME: "主打心平气和",
         };
         const openUrl = (url) =>
             GM_openInTab(url, { active: true, insert: true, setParent: true });
@@ -9480,12 +9486,52 @@
             linkRow(card, "support.pr", "support.prDesc", SUPPORT_LINKS.PULLS, "#36b84b");
         };
 
-        // 支持 FSUGG：关注账号（B站 / 抖音）+ 赞赏作者
+        // 支持 FSUGG：关注账号（B站 / 抖音 / 微信公众号）+ 赞赏作者
         events.openSupportModal = () => {
             const { card } = openSupportShell("fsugg-support-modal", "support.title");
             sectionTitle(card, "support.section.social");
             linkRow(card, "support.bilibili", "support.bilibiliDesc", SUPPORT_LINKS.BILIBILI, "#fb7299");
             linkRow(card, "support.douyin", "support.douyinDesc", SUPPORT_LINKS.DOUYIN, "#25f4ee");
+
+            // 微信公众号：主行跳文章日志，下方按钮复制公众号名到微信搜索关注
+            const wechatBox = events.createElementWithConfig("div", { className: "fsu-support-row" });
+            wechatBox.style.cssText = rowCss + "flex-direction:column;align-items:stretch;gap:10px;";
+            const wechatHead = events.createElementWithConfig("div", {
+                style: { display: "flex", alignItems: "center", gap: "13px", cursor: "pointer" },
+            });
+            const wechatDot = events.createElementWithConfig("span", {
+                style: { width: "10px", height: "10px", borderRadius: "50%", background: "#07c160", flex: "0 0 auto" },
+            });
+            const wechatText = events.createElementWithConfig("span", { style: { flex: "1", minWidth: "0" } });
+            wechatText.appendChild(events.createElementWithConfig("span", {
+                textContent: fy("support.wechat"), style: { display: "block", fontWeight: 600, fontSize: "14px" },
+            }));
+            wechatText.appendChild(events.createElementWithConfig("span", {
+                textContent: fy("support.wechatDesc"), style: { display: "block", marginTop: "3px", fontSize: "12px", color: "#9fb0c0" },
+            }));
+            const wechatArrow = events.createElementWithConfig("span", {
+                textContent: "›", style: { color: "#8fa1b3", fontSize: "18px", flex: "0 0 auto" },
+            });
+            wechatHead.appendChild(wechatDot);
+            wechatHead.appendChild(wechatText);
+            wechatHead.appendChild(wechatArrow);
+            wechatHead.addEventListener("click", () => openUrl(SUPPORT_LINKS.WECHAT_MP));
+            const copyBtn = events.createElementWithConfig("button", { textContent: fy("support.wechatCopy") });
+            copyBtn.style.cssText =
+                "box-sizing:border-box;width:100%;height:36px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:rgba(255,255,255,.08);color:#f0f4f8;font-size:13px;cursor:pointer;";
+            copyBtn.addEventListener("click", async () => {
+                const ok = await events.copyText(SUPPORT_LINKS.WECHAT_NAME, true);
+                copyBtn.textContent = ok ? fy("support.wechatCopied") : fy("log.copyfail");
+                copyBtn.style.color = ok ? "#36b84b" : "#fd7254";
+                setTimeout(() => {
+                    copyBtn.textContent = fy("support.wechatCopy");
+                    copyBtn.style.color = "";
+                }, 2200);
+            });
+            wechatBox.appendChild(wechatHead);
+            wechatBox.appendChild(copyBtn);
+            card.appendChild(wechatBox);
+
             linkRow(card, "support.sponsor", "support.sponsorDesc", SUPPORT_LINKS.SPONSOR, "#e8c273");
         };
 
