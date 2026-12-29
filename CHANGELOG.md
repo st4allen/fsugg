@@ -8,6 +8,12 @@
 
 [发布流程](./docs/release-guide.md) · [27.1.0 发布说明草稿](./docs/releases/v27.1.0.md) · [GitHub Releases](https://github.com/st4allen/fsugg/releases)
 
+## Unreleased
+
+### 支持渠道
+
+- 「支持 FSUGG」弹窗新增微信公众号入口：主行跳转公众号介绍文章，下方按钮复制公众号名「主打心平气和」，便于在微信内搜索关注。
+
 ## 27.1.1 — 2026-12-27
 
 - 新增油叉（Greasy Fork）分发渠道：发版自动构建 GF 专用产物，脚本头剥离第三方更新地址，从油叉安装的用户由油叉安装源负责更新；同步源为 `cdn` 分支 `gf/` 子目录。

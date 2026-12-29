@@ -133,6 +133,7 @@ test("feedback modal holds report / suggest / PR; support modal holds social / s
         "support.report", "support.reportDesc", "support.copyLog", "support.issue",
         "support.suggest", "support.suggestDesc", "support.pr", "support.prDesc",
         "support.sponsor", "support.sponsorDesc",
+        "support.wechat", "support.wechatDesc", "support.wechatCopy", "support.wechatCopied",
     ];
     for (const key of keys) {
         const esc = key.replace(/\./g, "\\.");
