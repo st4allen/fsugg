@@ -2265,10 +2265,11 @@
             "tile.projecttitle": ["一起改进", "一起改進", "Improve together"],
             "tile.projecttext": ["欢迎报告问题，贡献想法和代码。", "歡迎回報問題、貢獻程式碼、改進功能。", "Welcome bug reports, code contributions and feature improvements."],
             "tile.tutorialtitle": ["支持FSUGG", "支持FSUGG", "Support FSUGG"],
-            "tile.tutorialtext": ["关注账号或赞赏作者", "關注帳號或讚賞作者", "Follow social links or sponsor"],
+            "tile.tutorialtext": ["关注账号，订阅插件更新", "關注帳號，訂閱插件更新", "Follow social accounts for updates"],
             "support.title": ["支持 FSUGG", "支持 FSUGG", "Support FSUGG"],
             "support.section.feedback": ["反馈与贡献", "回饋與貢獻", "Feedback & Contribute"],
-            "support.section.social": ["关注账号，订阅插件更新", "關注帳號，訂閱插件更新", "Follow & subscribe to updates"],
+            "support.section.wechat": ["关注公众号，接收更新信息", "關注公眾號，接收更新資訊", "Follow the official account for updates"],
+            "support.section.video": ["关注视频账号，查看视频教程", "關注視頻帳號，查看視頻教程", "Follow video channels for tutorials"],
             "support.report": ["报告错误", "回報錯誤", "Report a bug"],
             "support.reportDesc": ["先复制日志，再到 Issues 附上复现步骤", "先複製日誌，再到 Issues 附上重現步驟", "Copy the log, then open an issue with steps to reproduce"],
             "support.copyLog": ["一键复制日志", "一鍵複製日誌", "Copy log"],
@@ -2281,12 +2282,10 @@
             "support.bilibiliDesc": ["B站主页", "B站主頁", "Bilibili profile"],
             "support.douyin": ["抖音", "抖音", "Douyin"],
             "support.douyinDesc": ["抖音主页", "抖音主頁", "Douyin profile"],
-            "support.wechat": ["微信公众号", "微信公眾號", "WeChat Official Account"],
-            "support.wechatDesc": ["关注公众号：主打心平气和", "關注公眾號：主打心平氣和", "Follow: 主打心平气和"],
+            "support.wechatName": ["主打心平气和", "主打心平气和", "主打心平气和"],
+            "support.wechatDesc": ["公众号同步更新日志，也可在文章内赞赏作者", "公眾號同步更新日誌，也可在文章內讚賞作者", "Changelog updates; support the author via the article"],
             "support.wechatCopy": ["复制公众号名", "複製公眾號名", "Copy account name"],
             "support.wechatCopied": ["已复制", "已複製", "Copied"],
-            "support.sponsor": ["赞赏作者", "讚賞作者", "Sponsor author"],
-            "support.sponsorDesc": ["自愿赞赏，支持项目维护", "自願讚賞，支持項目維護", "Optional sponsor to support maintenance"],
             "notice.viewnotready": ["页面尚未准备好，请返回后重试。", "頁面尚未準備好，請返回後重試。", "The page is not ready. Go back and try again."],
             "set.sbc.cback": [
                 "假想球员购买自动分配",
@@ -9351,12 +9350,10 @@
             return t;
         };
 
-        //27.0.10 一起改进=反馈贡献弹窗；支持 FSUGG=关注账号 / 赞赏弹窗
+        //27.0.10 一起改进=反馈贡献弹窗；支持 FSUGG=关注公众号 / 视频账号
         const SUPPORT_LINKS = {
             ISSUES: "https://github.com/st4allen/fsugg/issues",
             PULLS: "https://github.com/st4allen/fsugg/pulls",
-            SPONSOR:
-                "https://github.com/st4allen/fsugg/blob/main/docs/misc/sponsor.md",
             BILIBILI: "https://space.bilibili.com/278129481",
             DOUYIN: "https://v.douyin.com/lhZ2aZ0g2PE/",
             WECHAT_MP: "https://mp.weixin.qq.com/s/EP1C7AXjTaUdGOnpQWN8fw",
@@ -9486,14 +9483,12 @@
             linkRow(card, "support.pr", "support.prDesc", SUPPORT_LINKS.PULLS, "#36b84b");
         };
 
-        // 支持 FSUGG：关注账号（B站 / 抖音 / 微信公众号）+ 赞赏作者
+        // 支持 FSUGG：公众号（更新信息 · 文章内赞赏）+ 视频账号（教程）
         events.openSupportModal = () => {
             const { card } = openSupportShell("fsugg-support-modal", "support.title");
-            sectionTitle(card, "support.section.social");
-            linkRow(card, "support.bilibili", "support.bilibiliDesc", SUPPORT_LINKS.BILIBILI, "#fb7299");
-            linkRow(card, "support.douyin", "support.douyinDesc", SUPPORT_LINKS.DOUYIN, "#25f4ee");
 
-            // 微信公众号：主行跳文章日志，下方按钮复制公众号名到微信搜索关注
+            // 分区一：微信公众号 —— 主行跳文章日志，下方按钮复制公众号名到微信搜索关注
+            sectionTitle(card, "support.section.wechat");
             const wechatBox = events.createElementWithConfig("div", { className: "fsu-support-row" });
             wechatBox.style.cssText = rowCss + "flex-direction:column;align-items:stretch;gap:10px;";
             const wechatHead = events.createElementWithConfig("div", {
@@ -9504,7 +9499,7 @@
             });
             const wechatText = events.createElementWithConfig("span", { style: { flex: "1", minWidth: "0" } });
             wechatText.appendChild(events.createElementWithConfig("span", {
-                textContent: fy("support.wechat"), style: { display: "block", fontWeight: 600, fontSize: "14px" },
+                textContent: fy("support.wechatName"), style: { display: "block", fontWeight: 600, fontSize: "14px" },
             }));
             wechatText.appendChild(events.createElementWithConfig("span", {
                 textContent: fy("support.wechatDesc"), style: { display: "block", marginTop: "3px", fontSize: "12px", color: "#9fb0c0" },
@@ -9532,7 +9527,10 @@
             wechatBox.appendChild(copyBtn);
             card.appendChild(wechatBox);
 
-            linkRow(card, "support.sponsor", "support.sponsorDesc", SUPPORT_LINKS.SPONSOR, "#e8c273");
+            // 分区二：视频账号 —— B站 / 抖音主页，查看视频教程
+            sectionTitle(card, "support.section.video");
+            linkRow(card, "support.bilibili", "support.bilibiliDesc", SUPPORT_LINKS.BILIBILI, "#fb7299");
+            linkRow(card, "support.douyin", "support.douyinDesc", SUPPORT_LINKS.DOUYIN, "#25f4ee");
         };
 
         //26.04 默契球员读取

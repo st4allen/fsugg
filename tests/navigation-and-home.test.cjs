@@ -108,7 +108,7 @@ test("home keeps configuration, one project entry and the support modal without 
     assert.equal(waits.length, 1, "Initial data loading remains; only the manual reload tile is removed");
 });
 
-test("feedback modal holds report / suggest / PR; support modal holds social / sponsor and reuses log copy", () => {
+test("feedback modal holds report / suggest / PR; support modal holds wechat / video channels and reuses log copy", () => {
     const modal = block("events.openFeedbackModal = () => {", "//26.04 默契球员读取");
     assert.match(modal, /events\.openFeedbackModal = \(\) =>/);
     assert.match(modal, /events\.openSupportModal = \(\) =>/);
@@ -117,11 +117,11 @@ test("feedback modal holds report / suggest / PR; support modal holds social / s
     assert.match(modal, /SUPPORT_LINKS\.PULLS/);
     assert.match(source, /https:\/\/github\.com\/st4allen\/fsugg\/issues/);
     assert.match(source, /https:\/\/github\.com\/st4allen\/fsugg\/pulls/);
-    // 抖音新链接、赞赏文档地址（GitHub 预览）
+    // 视频账号链接；不再保留仓库内赞赏文档入口
     assert.match(modal, /SUPPORT_LINKS\.DOUYIN/);
-    assert.match(modal, /SUPPORT_LINKS\.SPONSOR/);
+    assert.match(modal, /SUPPORT_LINKS\.BILIBILI/);
     assert.match(source, /https:\/\/v\.douyin\.com\/lhZ2aZ0g2PE\//);
-    assert.match(source, /github\.com\/st4allen\/fsugg\/blob\/main\/docs\/misc\/sponsor\.md/);
+    assert.ok(!/docs\/misc\/sponsor\.md/.test(source), "sponsor.md reference removed");
     // 报告错误里的一键复制日志复用公共方法，静默模式由弹窗内反馈结果
     assert.match(modal, /events\.copyLogs\(true\)/);
     // 卡片/行/按钮统一 border-box，避免手机端 width:100% 叠加 padding/border 撑出右侧
@@ -129,11 +129,10 @@ test("feedback modal holds report / suggest / PR; support modal holds social / s
     assert.match(modal, /box-sizing:border-box;width:100%;height:36px/);
 
     const keys = [
-        "support.section.feedback", "support.section.social",
+        "support.section.feedback", "support.section.wechat", "support.section.video",
         "support.report", "support.reportDesc", "support.copyLog", "support.issue",
         "support.suggest", "support.suggestDesc", "support.pr", "support.prDesc",
-        "support.sponsor", "support.sponsorDesc",
-        "support.wechat", "support.wechatDesc", "support.wechatCopy", "support.wechatCopied",
+        "support.wechatName", "support.wechatDesc", "support.wechatCopy", "support.wechatCopied",
     ];
     for (const key of keys) {
         const esc = key.replace(/\./g, "\\.");
