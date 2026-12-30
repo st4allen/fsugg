@@ -796,6 +796,9 @@
             root.appendChild(body);
             if (content) {
                 body.appendChild(content);
+                content.style.flex = "1";
+                content.style.width = "auto";
+                content.style.paddingRight = "0";
             }
             // 加载期间操作提醒：独立弱化一行，不随进度 update 刷新
             const hold = document.createElement("div");
@@ -804,9 +807,27 @@
             body.appendChild(hold);
             // Keep this notification open without changing the native notification queue or timers.
             view.display = () => { view.state = UTNotificationView.UIStates.SHOWN; };
+
+            let closed = false;
+            // Keep-alive fallback: if the native layer ever detaches the view during a slow
+            // network preload, re-attach it and restore the shown state so progress keeps refreshing.
+            const keepalive = setInterval(() => {
+                if (closed) return;
+                try {
+                    if (!root.isConnected) {
+                        layer.addSubview(view, layer.getRootElement());
+                        layer.layoutSubviews();
+                    }
+                    if (view.state === UTNotificationView.UIStates.DISMISSING) {
+                        view.state = UTNotificationView.UIStates.SHOWN;
+                    }
+                } catch (error) {
+                    /* ignore: a half-deallocated view is dropped on close */
+                }
+            }, 800);
+
             layer.addSubview(view, layer.getRootElement());
             layer.layoutSubviews();
-            let closed = false;
             return {
                 update(text) {
                     if (closed || !root.isConnected || view.state === UTNotificationView.UIStates.DISMISSING) return;
@@ -816,6 +837,7 @@
                 close() {
                     if (closed) return;
                     closed = true;
+                    clearInterval(keepalive);
                     if (!root.isConnected || view.state === UTNotificationView.UIStates.DISMISSING) return;
                     view.removeFromSuperview();
                     view.dealloc();

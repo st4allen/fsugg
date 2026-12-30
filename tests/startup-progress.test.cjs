@@ -19,7 +19,7 @@ function fixture({ cached = 0, storage = false } = {}) {
         static UIStates = { SHOWN: "shown", DISMISSING: "dismissing" };
         constructor(dto) {
             this.dto = dto; this.disposed = 0; this.nativeDisplays = 0;
-            this.content = { textContent: dto.message };
+            this.content = { textContent: dto.message, style: {} };
             this.root = { isConnected: false, classes: [], querySelector: () => this.content,
                 appendChild() {},
                 classList: { add: (name) => this.root.classes.push(name) } };
@@ -66,6 +66,7 @@ function fixture({ cached = 0, storage = false } = {}) {
         UTSearchCriteriaDTO: class {}, UTServerSettingsRepository: { KEY: { STORAGE_PILE_ENABLED: "storage" } },
         ItemPile: { CLUB: "club" }, PileSearchType: { CLUB: "club" },
         AbortController, setTimeout, clearTimeout,
+        setInterval: () => 0, clearInterval: () => {},
         INVENTORY_TIMEOUT: 45000,
         document: { createElement: () => ({ style: {}, classList: { add() {} }, appendChild() {} }) },
         LOG: { info() {}, warn() {}, error() {}, debug() {}, once() {}, path: (u) => u },
