@@ -46,6 +46,8 @@ not automatically discover `AGENTS.md` or `.agents/skills/`.
   EA CSS and matching controls, not just a narrow container with simplified styles.
   Follow the mandatory [dual-layout UI checklist](./docs/development-guide.md#双端-ui-验证必做);
   report actual viewport sizes, screenshots/measurements and any unverified platform.
+- Git commit messages are written in English only. Keep the subject and body in
+  English; do not mix Chinese or other languages into the commit message.
 
 ## Behaviors not to accidentally undo
 

@@ -21,6 +21,7 @@ function fixture({ cached = 0, storage = false } = {}) {
             this.dto = dto; this.disposed = 0; this.nativeDisplays = 0;
             this.content = { textContent: dto.message };
             this.root = { isConnected: false, classes: [], querySelector: () => this.content,
+                appendChild() {},
                 classList: { add: (name) => this.root.classes.push(name) } };
             views.push(this);
         }
@@ -66,6 +67,7 @@ function fixture({ cached = 0, storage = false } = {}) {
         ItemPile: { CLUB: "club" }, PileSearchType: { CLUB: "club" },
         AbortController, setTimeout, clearTimeout,
         INVENTORY_TIMEOUT: 45000,
+        document: { createElement: () => ({ style: {}, classList: { add() {} }, appendChild() {} }) },
         LOG: { info() {}, warn() {}, error() {}, debug() {}, once() {}, path: (u) => u },
         console: { warn: (...args) => warnings.push(args), log() {}, error() {}, info() {}, debug() {} },
     });
