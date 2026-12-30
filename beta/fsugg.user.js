@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.4-beta.75
+// @version      27.1.4-beta.76
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.4-beta.75";
+        const FSU_VERSION = "27.1.4-beta.76";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -2514,9 +2514,9 @@
             "loading.inventory.club": ["俱乐部球员：%1 / %2", "俱樂部球員：%1 / %2", "Club players: %1 / %2"],
             "loading.inventory.storage": ["正在读取 SBC 仓库…", "正在讀取 SBC 倉庫…", "Reading SBC storage…"],
             "loading.inventory.hold": [
-                "加载期间请先不要查看或修改 FSUGG 设置，也不要使用 SBC 等功能；待加载完成后再操作，否则可能出错。",
-                "載入期間請先不要檢視或修改 FSUGG 設定，也不要使用 SBC 等功能；待載入完成後再操作，否則可能出錯。",
-                "Wait until loading finishes before viewing or changing FSUGG settings or using SBC features; doing this early may cause errors.",
+                "加载期间请不要修改 FSUGG 设置或使用 FSUGG 相关的 SBC 功能，否则可能出错。",
+                "載入期間請不要修改 FSUGG 設定或使用 FSUGG 相關的 SBC 功能，否則可能出錯。",
+                "Wait until loading finishes before changing FSUGG settings or using FSUGG SBC features; doing this early may cause errors.",
             ],
             "loading.inventory.unavailable": [
                 "加载进度通知不可用，球员信息仍在后台加载。",
