@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.4-beta.72
+// @version      27.1.4-beta.73
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.4-beta.72";
+        const FSU_VERSION = "27.1.4-beta.73";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -790,6 +790,18 @@
             const root = view.getRootElement();
             root.classList.add("fsu-loading-notice");
             const content = root.querySelector("p");
+            // 纵向容器：进度段 + 提醒行，避免被原生横向布局挤到侧边
+            const body = document.createElement("div");
+            body.style.cssText = "flex:1;min-width:0;display:flex;flex-direction:column;gap:.45rem;";
+            root.appendChild(body);
+            if (content) {
+                body.appendChild(content);
+            }
+            // 加载期间操作提醒：独立弱化一行，不随进度 update 刷新
+            const hold = document.createElement("div");
+            hold.className = "fsu-loading-warn";
+            hold.textContent = fy("loading.inventory.hold");
+            body.appendChild(hold);
             // Keep this notification open without changing the native notification queue or timers.
             view.display = () => { view.state = UTNotificationView.UIStates.SHOWN; };
             layer.addSubview(view, layer.getRootElement());
@@ -2444,6 +2456,11 @@
             "loading.inventory.stats": ["正在获取俱乐部球员数量…", "正在取得俱樂部球員數量…", "Reading club player count…"],
             "loading.inventory.club": ["俱乐部球员：%1 / %2", "俱樂部球員：%1 / %2", "Club players: %1 / %2"],
             "loading.inventory.storage": ["正在读取 SBC 仓库…", "正在讀取 SBC 倉庫…", "Reading SBC storage…"],
+            "loading.inventory.hold": [
+                "加载期间请先不要查看或修改 FSUGG 设置，也不要使用 SBC 等功能；待加载完成后再操作，否则可能出错。",
+                "載入期間請先不要檢視或修改 FSUGG 設定，也不要使用 SBC 等功能；待載入完成後再操作，否則可能出錯。",
+                "Wait until loading finishes before viewing or changing FSUGG settings or using SBC features; doing this early may cause errors.",
+            ],
             "loading.inventory.unavailable": [
                 "加载进度通知不可用，球员信息仍在后台加载。",
                 "載入進度通知無法使用，球員資訊仍在背景載入。",
@@ -11054,8 +11071,9 @@
             }
         `);
         GM_addStyle(`
-            #NotificationLayer .Notification.fsu-loading-notice { box-sizing: border-box; max-width: min(24rem, calc(100vw - 2rem)); }
+            #NotificationLayer .Notification.fsu-loading-notice { box-sizing: border-box; max-width: min(24rem, calc(100vw - 2rem)); align-items: flex-start; }
             #NotificationLayer .Notification.fsu-loading-notice p { white-space: pre-line; overflow-wrap: anywhere; }
+            #NotificationLayer .Notification.fsu-loading-notice .fsu-loading-warn { font-size: .78rem; line-height: 1.35; color: #c9b98a; white-space: normal; overflow-wrap: anywhere; }
             #NotificationLayer .Notification.fsu-roster-fail-notice { align-items: center; }
             #NotificationLayer .Notification.fsu-roster-fail-notice p { margin-top: 0; }
             #NotificationLayer .Notification.fsu-roster-fail-notice .btn-standard { max-width: 12rem; }
