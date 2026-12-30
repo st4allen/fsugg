@@ -1356,6 +1356,41 @@
                 .ut-search-filter-control select option{color: #2d2c36}
             `);
         };
+        //SBC 日志专用：把球员精简成可进日志的字段，避免把整张卡片对象/长名字塞进缓冲区
+        events.sbcPlayerBrief = (p) => {
+            if (!p) return null;
+            return {
+                id: p.databaseId != null ? p.databaseId : p.id,
+                rating: p.rating,
+                concept: !!p.concept,
+                loans: p.loans,
+            };
+        };
+        //SBC 日志专用：把挑战原始 eligibility 规则转成可读摘要，便于核对哪些条件未被一键填充解析
+        events.sbcRulesBrief = (challenge) => {
+            try {
+                const rules = challenge && challenge.eligibilityRequirements;
+                if (!Array.isArray(rules)) return null;
+                return rules.map((rule) => {
+                    const key = rule.getFirstKey ? rule.getFirstKey() : undefined;
+                    let values = [];
+                    try {
+                        const v = rule.getValue ? rule.getValue(key) : undefined;
+                        values = Array.isArray(v) ? v : [v];
+                    } catch (e) {
+                        values = ["unreadable"];
+                    }
+                    const keyName =
+                        typeof SBCEligibilityKey !== "undefined" &&
+                        SBCEligibilityKey[key] != null
+                            ? SBCEligibilityKey[key]
+                            : key;
+                    return { rule: keyName, values, count: rule.count };
+                });
+            } catch (e) {
+                return "unavailable";
+            }
+        };
         //获取缓存球员数据
         events.getItemBy = (type, queryOptions, insertData, replaceData) => {
             let players = replaceData
@@ -12924,6 +12959,12 @@
         //指定ID填充SBC
         events.playerListFillSquad = (challenge, list, type) => {
             events.showLoader();
+            LOG.debug("sbc", "一键落槽·开始", {
+                challenge: challenge && challenge.id,
+                type,
+                supplied: list.length,
+                players: (list || []).map(events.sbcPlayerBrief),
+            });
             let playerlist = [],
                 substitute = Array.from(list);
 
@@ -12973,6 +13014,14 @@
                 challenge: challenge && challenge.id, submitted: list.length,
                 filled, spare: substitute.length, emptySlots: playerlist.length - filled,
             });
+            if (filled < list.length) {
+                LOG.warn("sbc", "一键落槽·部分球员未入槽", {
+                    challenge: challenge && challenge.id,
+                    supplied: list.length,
+                    filled,
+                    unmatched: playerlist.map((p, i) => (p ? null : i)).filter(Boolean),
+                });
+            }
             events.saveSquad(challenge, challenge.squad, playerlist, []);
             //events.hideLoader();
             events.saveOldSquad(challenge.squad, false);
@@ -13285,14 +13334,34 @@
 
         events.saveSquad = async (c, s, l, a) => {
             info.base.savesquad = true;
+            LOG.debug("sbc", "保存草稿·开始", {
+                challenge: c && c.id,
+                submitted: l.length,
+                players: (l || []).map(events.sbcPlayerBrief),
+            });
             s.removeAllItems();
             s.setPlayers(l, true);
             await services.SBC.saveChallenge(c).observe(
                 this,
                 async function (z, d) {
+                    const errCode =
+                        d && d.error && d.error.code != null
+                            ? d.error.code
+                            : d.status;
                     if (!d.success) {
+                        LOG.warn("sbc", "保存草稿·后端拒绝", {
+                            challenge: c && c.id,
+                            submitted: l.length,
+                            success: !!d.success,
+                            status: d && d.status,
+                            errorCode,
+                            responseKeys: Object.keys(d || {}),
+                            players: (l || []).map(events.sbcPlayerBrief),
+                        });
                         console.error("[FSU][Squad] save response failed", {
                             playerCount: l.length,
+                            status: d && d.status,
+                            errorCode,
                             responseKeys: Object.keys(d || {}),
                         });
                         events.notice("notice.templateerror", 2);
@@ -13302,9 +13371,27 @@
                     }
                     services.SBC.loadChallengeData(c).observe(
                         this,
-                        async function (z, { response: { squad } }) {
+                        async function (z, read) {
+                            const squad =
+                                read && read.response && read.response.squad;
+                            if (!squad || !Array.isArray(squad._players)) {
+                                LOG.warn("sbc", "保存草稿·回读阵容缺失", {
+                                    challenge: c && c.id,
+                                    success: !!d.success,
+                                    hasResponse: !!(read && read.response),
+                                    responseKeys: read && Object.keys(read),
+                                });
+                                events.hideLoader();
+                                info.base.savesquad = false;
+                                return;
+                            }
                             events.hideLoader();
                             let ps = squad._players.map((p) => p._item);
+                            LOG.debug("sbc", "保存草稿·回读成功", {
+                                challenge: c && c.id,
+                                saved: ps.length,
+                                sent: l.length,
+                            });
                             console.info("[FSU][Squad] save verified", {
                                 playerCount: ps.length,
                             });
@@ -15618,10 +15705,12 @@
                 SBCSetEntity = services.SBC.repository.getSetById(id),
                 challenge;
             if (!SBCSetEntity) {
+                LOG.warn("sbc", "一键完成·挑战组已不在缓存", { setId: id, challengeId: cId });
                 console.warn("[FSUGG][QuickSBC] Set is no longer cached", { setId: id });
                 events.notice("fastsbc.loadfailed", 2);
                 return;
             }
+            LOG.info("sbc", "一键完成·开始", { setId: id, challengeId: cId });
             events.showLoader();
             view.setInteractionState(!1);
             services.SBC.requestChallengesForSet(SBCSetEntity).observe(
@@ -15635,6 +15724,7 @@
                             (challenge) => challenge.id === cId,
                         );
                         if (!challenge) {
+                            LOG.warn("sbc", "一键完成·挑战已不可用", { setId: id, challengeId: cId });
                             console.warn("[FSUGG][QuickSBC] Challenge is no longer available", {
                                 setId: id, challengeId: cId,
                             });
@@ -15667,6 +15757,18 @@
                                             oneFillNeed &&
                                             Object.keys(oneFillNeed).length
                                         ) {
+                                            let required =
+                                                challenge.squad &&
+                                                typeof challenge.squad.getNumOfRequiredPlayers === "function"
+                                                    ? challenge.squad.getNumOfRequiredPlayers()
+                                                    : null;
+                                            LOG.debug("sbc", "一键完成·选卡条件", {
+                                                challenge: challenge.id,
+                                                required,
+                                                oneFill: events.isEligibleForOneFill(oneFillNeed),
+                                                rules: events.sbcRulesBrief(challenge),
+                                                groups: oneFillNeed,
+                                            });
                                             let fillPlayers = [];
                                             if (
                                                 events.isEligibleForOneFill(
@@ -15749,9 +15851,16 @@
                                                         );
                                                 }
                                             }
+                                            const requiredCount =
+                                                challenge.squad.getNumOfRequiredPlayers();
+                                            LOG.debug("sbc", "一键完成·选卡完成", {
+                                                challenge: challenge.id,
+                                                picked: fillPlayers.length,
+                                                required: requiredCount,
+                                                players: fillPlayers.map(events.sbcPlayerBrief),
+                                            });
                                             if (
-                                                fillPlayers.length ==
-                                                challenge.squad.getNumOfRequiredPlayers()
+                                                fillPlayers.length == requiredCount
                                             ) {
                                                 events.playerListFillSquad(
                                                     challenge,
@@ -15767,6 +15876,9 @@
                                                         ) &&
                                                         challenge.hasUntradeableItems()
                                                     ) {
+                                                        LOG.warn("sbc", "一键完成·含不可交易球员被拦截", {
+                                                            challenge: challenge.id,
+                                                        });
                                                         utils.PopupManager.showAlert(
                                                             utils.PopupManager
                                                                 .Alerts
@@ -15780,6 +15892,10 @@
                                                             SBCSetEntity,
                                                         )
                                                     ) {
+                                                        LOG.info("sbc", "一键完成·提交挑战", {
+                                                            challenge: challenge.id,
+                                                            players: fillPlayers.map(events.sbcPlayerBrief),
+                                                        });
                                                         TelemetryManager.trackEvent(
                                                             TelemetryManager
                                                                 .Sections.SBC,
@@ -15809,6 +15925,10 @@
                                                                     ttt.success &&
                                                                     newChallenge
                                                                 ) {
+                                                                    LOG.info("sbc", "一键完成·提交成功", {
+                                                                        challenge: challenge.id,
+                                                                        hasRewards: !!(newChallenge.awards && newChallenge.awards.length),
+                                                                    });
                                                                     if (
                                                                         autoSbcJob &&
                                                                         autoSbcJob.active
@@ -15935,6 +16055,23 @@
                                                                         0,
                                                                     );
                                                                 } else {
+                                                                    const submitErrCode =
+                                                                        ttt.error && ttt.error.code != null
+                                                                            ? ttt.error.code
+                                                                            : ttt.status;
+                                                                    LOG.warn("sbc", "一键完成·提交被拒", {
+                                                                        challenge: challenge.id,
+                                                                        success: !!ttt.success,
+                                                                        status: ttt.status,
+                                                                        errorCode: submitErrCode,
+                                                                        hasNewChallenge: !!newChallenge,
+                                                                        dataType: ttt.data == null ? "null" : typeof ttt.data,
+                                                                        dataKeys:
+                                                                            ttt.data && typeof ttt.data === "object" && !Array.isArray(ttt.data)
+                                                                                ? Object.keys(ttt.data)
+                                                                                : undefined,
+                                                                        judged521: ttt.status == 521,
+                                                                    });
                                                                     if (
                                                                         ttt.status ==
                                                                         521
@@ -15961,6 +16098,9 @@
                                                         );
                                                     }
                                                 } else {
+                                                    LOG.warn("sbc", "一键完成·阵容不满足提交条件（实体校验失败）", {
+                                                        challenge: challenge.id,
+                                                    });
                                                     utils.PopupManager.showAlert(
                                                         utils.PopupManager
                                                             .Alerts
@@ -15971,6 +16111,9 @@
                                                     );
                                                 }
                                             } else {
+                                                LOG.warn("sbc", "一键完成·当前阵容不可提交", {
+                                                    challenge: challenge.id,
+                                                });
                                                 events.notice(
                                                     "fastsbc.error_3",
                                                     2,
@@ -15980,12 +16123,20 @@
                                                 );
                                             }
                                         } else {
+                                            LOG.warn("sbc", "一键完成·选卡数量不足", {
+                                                challenge: challenge.id,
+                                                picked: fillPlayers.length,
+                                                required: requiredCount,
+                                            });
                                             events.notice("fastsbc.error_1", 2);
                                             events.autoRepeatStop(
                                                 "fastsbc.error_1",
                                             );
                                         }
                                     } else {
+                                        LOG.warn("sbc", "一键完成·缺少保存的快捷条件", {
+                                            challenge: challenge.id,
+                                        });
                                         let errorCode = 1;
                                         if (
                                             !SBCSetEntity.isComplete() &&
@@ -16009,6 +16160,9 @@
                     } else if (
                         NetworkErrorManager.checkCriticalStatus(t.status)
                     ) {
+                        LOG.warn("sbc", "一键完成·挑战列表请求失败（严重状态）", {
+                            setId: id, challengeId: cId, status: t.status,
+                        });
                         NetworkErrorManager.handleStatus(t.status);
                         events.hideLoader();
                     } else {
@@ -16016,6 +16170,10 @@
                             t.error?.code === UtasErrorCode.SERVICE_IS_DISABLED
                                 ? "sbc.notification.disabled"
                                 : "notification.sbcChallenges.failedToLoad";
+                        LOG.warn("sbc", "一键完成·挑战列表请求失败", {
+                            setId: id, challengeId: cId,
+                            status: t.status, errorCode: t.error && t.error.code,
+                        });
                         (view.setInteractionState(!0),
                             services.Notification.queue([
                                 services.Localization.localize(a),
@@ -22692,7 +22850,9 @@
                                 LOG.debug("sbc", "一键填充开始", {
                                     challenge: thisController._challenge && thisController._challenge.id,
                                     name: String(thisController._challenge && thisController._challenge.name || ""),
-                                    oneFill, groups: oneFillCriteria.length,
+                                    oneFill,
+                                    rules: events.sbcRulesBrief(thisController._challenge),
+                                    groups: oneFillCriteria,
                                 });
                                 if (
                                     events.isEligibleForOneFill(oneFillCriteria)
@@ -22760,6 +22920,7 @@
                                     LOG.debug("sbc", "一键填充回填阵容", {
                                         challenge: thisController._challenge && thisController._challenge.id,
                                         picked: playerList.length,
+                                        players: playerList.map(events.sbcPlayerBrief),
                                     });
                                     events.playerListFillSquad(
                                         thisController._challenge,
