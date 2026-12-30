@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.4-beta.73
+// @version      27.1.4-beta.74
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.4-beta.73";
+        const FSU_VERSION = "27.1.4-beta.74";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -796,6 +796,9 @@
             root.appendChild(body);
             if (content) {
                 body.appendChild(content);
+                content.style.flex = "1";
+                content.style.width = "auto";
+                content.style.paddingRight = "0";
             }
             // 加载期间操作提醒：独立弱化一行，不随进度 update 刷新
             const hold = document.createElement("div");
@@ -804,9 +807,27 @@
             body.appendChild(hold);
             // Keep this notification open without changing the native notification queue or timers.
             view.display = () => { view.state = UTNotificationView.UIStates.SHOWN; };
+
+            let closed = false;
+            // Keep-alive fallback: if the native layer ever detaches the view during a slow
+            // network preload, re-attach it and restore the shown state so progress keeps refreshing.
+            const keepalive = setInterval(() => {
+                if (closed) return;
+                try {
+                    if (!root.isConnected) {
+                        layer.addSubview(view, layer.getRootElement());
+                        layer.layoutSubviews();
+                    }
+                    if (view.state === UTNotificationView.UIStates.DISMISSING) {
+                        view.state = UTNotificationView.UIStates.SHOWN;
+                    }
+                } catch (error) {
+                    /* ignore: a half-deallocated view is dropped on close */
+                }
+            }, 800);
+
             layer.addSubview(view, layer.getRootElement());
             layer.layoutSubviews();
-            let closed = false;
             return {
                 update(text) {
                     if (closed || !root.isConnected || view.state === UTNotificationView.UIStates.DISMISSING) return;
@@ -816,6 +837,7 @@
                 close() {
                     if (closed) return;
                     closed = true;
+                    clearInterval(keepalive);
                     if (!root.isConnected || view.state === UTNotificationView.UIStates.DISMISSING) return;
                     view.removeFromSuperview();
                     view.dealloc();
