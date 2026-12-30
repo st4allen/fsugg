@@ -2514,9 +2514,9 @@
             "loading.inventory.club": ["俱乐部球员：%1 / %2", "俱樂部球員：%1 / %2", "Club players: %1 / %2"],
             "loading.inventory.storage": ["正在读取 SBC 仓库…", "正在讀取 SBC 倉庫…", "Reading SBC storage…"],
             "loading.inventory.hold": [
-                "加载期间请先不要查看或修改 FSUGG 设置，也不要使用 SBC 等功能；待加载完成后再操作，否则可能出错。",
-                "載入期間請先不要檢視或修改 FSUGG 設定，也不要使用 SBC 等功能；待載入完成後再操作，否則可能出錯。",
-                "Wait until loading finishes before viewing or changing FSUGG settings or using SBC features; doing this early may cause errors.",
+                "加载期间请不要修改 FSUGG 设置或使用 FSUGG 相关的 SBC 功能，否则可能出错。",
+                "載入期間請不要修改 FSUGG 設定或使用 FSUGG 相關的 SBC 功能，否則可能出錯。",
+                "Wait until loading finishes before changing FSUGG settings or using FSUGG SBC features; doing this early may cause errors.",
             ],
             "loading.inventory.unavailable": [
                 "加载进度通知不可用，球员信息仍在后台加载。",
