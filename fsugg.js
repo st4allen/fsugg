@@ -2159,10 +2159,15 @@
             ],
             "daily.tab": ["每日", "每日", "Daily"],
             "daily.btn": ["一键完成", "一鍵完成", "Complete all"],
-            "daily.bar.todo": ["今天还有 %1 个没做完，按 铜→银→金 顺序完成，交完即开对应奖励包", "今天還有 %1 個沒做完，按 銅→銀→金 順序完成，交完即開對應獎勵包", "%1 daily SBC(s) left. Runs bronze → silver → gold, opening each reward pack after submission"],
+            "daily.bar.todo": ["【实验功能】自动完成每日金银铜，按 铜→银→金 顺序；今天还有 %1 次未做完，做完即开对应奖励包。", "【實驗功能】自動完成每日金銀銅，按 銅→銀→金 順序；今天還有 %1 次未做完，做完即開對應獎勵包。", "[Experimental] Auto-completes daily Bronze/Silver/Gold SBCs in bronze → silver → gold order; %1 left today, reward packs open after completion."],
             "daily.bar.done": ["今日每日 SBC 已全部完成", "今日每日 SBC 已全部完成", "All daily SBCs are done today"],
             "daily.panel.title": ["一键完成每日 SBC", "一鍵完成每日 SBC", "Complete daily SBCs"],
             "daily.panel.order": ["顺序：%1", "順序：%1", "Order: %1"],
+            "daily.panel.tip": [
+                "【实验功能】本功能会自动批量提交每日 SBC，请谨慎使用：频繁、过量的自动提交可能触发 EA 限制甚至封号；过程中会自动消耗俱乐部和仓库里的球员，可能用掉你想保留的卡，提交前请确认没有留用球员。它按 铜→银→金 顺序处理今日剩余 SBC，凑不齐阵容、库存不足或提交失败时自动停下；金卡奖励包默认不开。",
+                "【實驗功能】此功能會自動批量提交每日 SBC，請謹慎使用：頻繁、過量的自動提交可能觸發 EA 限制甚至封號；過程中會自動消耗俱樂部和倉庫裡的球員，可能用掉你想保留的卡，提交前請確認沒有留用球員。它按 銅→銀→金 順序處理今日剩餘 SBC，湊不齊陣容、庫存不足或提交失敗時自動停下；金卡獎勵包預設不開。",
+                "[Experimental] This feature auto-submits daily SBCs in batches—use it with caution. Frequent or excessive automated submissions may trigger EA restrictions or even a ban. It consumes players from your club and storage automatically and may use cards you wanted to keep; make sure there are no cards you want to hold before submitting. It processes today's remaining SBCs in bronze → silver → gold order and stops when no valid squad can be assembled, inventory is short, or a submission fails. Gold reward packs stay closed by default.",
+            ],
             "daily.start": ["开始", "開始", "Start"],
             "daily.running": ["进行中…", "進行中…", "Running…"],
             "daily.goldopt": ["金卡奖励包也自动开（默认不开）", "金卡獎勵包也自動開（預設不開）", "Also open Gold reward packs (off by default)"],
@@ -3439,9 +3444,9 @@
                 "Bulk Open Notice - %1",
             ],
             "openpack.storebtn.popupm": [
-                "仅开启所选可交易版本的已拥有组合包，不购买新包。非重复物品发俱乐部；不可交易重复球员发SBC仓库，可交易重复球员发转会清单；重复的非球员物品直接快速出售（可能为0金币）。仓库或清单满、遇错或无法分配时停止，不自动重试。暂停会在处理完当前包后生效。",
-                "僅開啟所選可交易版本的已擁有組合包，不購買新包。非重複物品發俱樂部；不可交易重複球員發SBC倉庫，可交易重複球員發轉會清單；重複的非球員物品直接快速出售（可能為0金幣）。倉庫或清單滿、遇錯或無法分配時停止，不自動重試。暫停會在處理完當前包後生效。",
-                "Open only owned packs of the selected tradeability variant; never buy packs. Non-duplicates go to Club. Untradeable duplicate players go to SBC storage; tradeable duplicates go to the Transfer List. Duplicate non-player items are quick-sold (possibly for 0 coins). Stop on full storage/list, errors or unassignable items; no automatic retries. Pause takes effect after processing the current pack.",
+                "【自动化功能】将自动开启所选已拥有组合包并按规则处理物品，请谨慎使用：重复球员和物品会被自动发到仓库/转会清单或快速出售，部分重复物品可能以 0 金币出售，且无法撤销；确认没有需要保留的卡再开启。仅开所选可交易版本、不购买新包；仓库或清单已满、遇错或无法分配时停止，不自动重试；暂停在处理完当前包后生效。",
+                "【自動化功能】將自動開啟所選已擁有組合包並按規則處理物品，請謹慎使用：重複球員和物品會被自動發到倉庫／轉會清單或快速出售，部分重複物品可能以 0 金幣出售，且無法撤銷；確認沒有需要保留的卡再開啟。僅開所選可交易版本、不購買新包；倉庫或清單已滿、遇錯或無法分配時停止，不自動重試；暫停在處理完當前包後生效。",
+                "[Automated feature] Opens your selected owned packs and handles items automatically—use with caution. Duplicate players and items are sent to storage/transfer list or quick-sold automatically; some duplicates may be sold for 0 coins, and this cannot be undone. Open only after confirming there are no cards you want to keep. It opens only the selected tradeability variant and never buys packs. It stops on full storage/list, errors, or unassignable items, with no automatic retries; pause takes effect after the current pack.",
             ],
             "openpack.busy": ["已有自动开包任务正在运行。", "已有自動開包任務正在執行。", "An auto-opening job is already running."],
             "openpack.invalidquantity": ["请输入有效的整数数量，并选择包的可交易版本。", "請輸入有效的整數數量，並選擇包的可交易版本。", "Enter a valid whole quantity and select the pack tradeability variant."],
@@ -19702,6 +19707,10 @@
                 maxHeight: "calc(90vh - 12rem)",
                 overflowY: "auto",
             });
+            body.appendChild(events.createElementWithConfig("div", {
+                textContent: fy("daily.panel.tip"),
+                style: { fontSize: ".9rem", lineHeight: 1.5, margin: "0 0 .6rem", color: "#f2c9c9" },
+            }));
             body.appendChild(events.createElementWithConfig("div", {
                 textContent: fy(["daily.panel.order", order]),
                 style: { fontSize: ".9rem", lineHeight: 1.5, margin: ".35rem 0" },
