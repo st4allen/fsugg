@@ -111,6 +111,7 @@
                 oddo: {},
                 fastsbc: {},
                 fastsbctips: false,
+                openpackTips: false,
                 imgDB: null,
                 imgCache: {},
             },
@@ -2162,11 +2163,10 @@
             "daily.bar.todo": ["【实验功能】自动完成每日金银铜，按 铜→银→金 顺序；今天还有 %1 次未做完，做完即开对应奖励包。", "【實驗功能】自動完成每日金銀銅，按 銅→銀→金 順序；今天還有 %1 次未做完，做完即開對應獎勵包。", "[Experimental] Auto-completes daily Bronze/Silver/Gold SBCs in bronze → silver → gold order; %1 left today, reward packs open after completion."],
             "daily.bar.done": ["今日每日 SBC 已全部完成", "今日每日 SBC 已全部完成", "All daily SBCs are done today"],
             "daily.panel.title": ["一键完成每日 SBC", "一鍵完成每日 SBC", "Complete daily SBCs"],
-            "daily.panel.order": ["顺序：%1", "順序：%1", "Order: %1"],
             "daily.panel.tip": [
-                "【实验功能】本功能会自动批量提交每日 SBC，请谨慎使用：频繁、过量的自动提交可能触发 EA 的使用限制，影响账号正常使用；过程中会自动消耗俱乐部和仓库里的球员，可能用掉你想保留的卡，提交前请确认没有留用球员。它按 铜→银→金 顺序处理今日剩余 SBC，凑不齐阵容、库存不足或提交失败时自动停下；金卡奖励包默认不开。",
-                "【實驗功能】此功能會自動批量提交每日 SBC，請謹慎使用：頻繁、過量的自動提交可能觸發 EA 的使用限制，影響帳號正常使用；過程中會自動消耗俱樂部和倉庫裡的球員，可能用掉你想保留的卡，提交前請確認沒有留用球員。它按 銅→銀→金 順序處理今日剩餘 SBC，湊不齊陣容、庫存不足或提交失敗時自動停下；金卡獎勵包預設不開。",
-                "[Experimental] This feature auto-submits daily SBCs in batches—use it with caution. Frequent or excessive automated submissions may trigger EA usage restrictions and interfere with normal account use. It consumes players from your club and storage automatically and may use cards you wanted to keep; make sure there are no cards you want to hold before submitting. It processes today's remaining SBCs in bronze → silver → gold order and stops when no valid squad can be assembled, inventory is short, or a submission fails. Gold reward packs stay closed by default.",
+                "【实验功能】本功能会自动批量提交每日 SBC，可能导致BAN提交等不知名惩罚，请谨慎使用！且过程中可能提交掉你的有价值球员，如有要排除的球员请提前在sbc排除球员配置中设置，或直接锁定具体球员。本功能按 铜→银→金 顺序完成SBC，铜银包做完自动开包，金卡奖励包默认不开。凑不齐阵容、库存不足或提交失败时自动停下，不再重试。",
+                "【實驗功能】本功能會自動批量提交每日 SBC，可能導致 BAN 提交等不知名懲罰，請謹慎使用！且過程中可能提交掉你的有價值球員，如有要排除的球員請提前在 SBC 排除球員配置中設定，或直接鎖定具體球員。本功能按 銅→銀→金 順序完成 SBC，銅銀包做完自動開包，金卡獎勵包預設不開。湊不齊陣容、庫存不足或提交失敗時自動停下，不再重試。",
+                "[Experimental] This feature auto-submits daily SBCs in batches and may lead to unknown penalties such as BAN submissions—use with caution! It may submit your valuable players along the way; exclude players beforehand in the SBC exclusion settings or lock the specific players. It completes SBCs in bronze → silver → gold order, opens bronze/silver reward packs automatically, and keeps gold reward packs closed by default. It stops automatically without retrying when the squad cannot be assembled, inventory runs short, or a submission fails.",
             ],
             "daily.start": ["开始", "開始", "Start"],
             "daily.running": ["进行中…", "進行中…", "Running…"],
@@ -3078,6 +3078,11 @@
                 "提交失敗，大概率是BAN SBC，請過段時間再試。",
                 "Submit failed, most likely BAN SBC, please try again after a while.",
             ],
+            "fastsbc.error_6": [
+                "提交失败，挑战实例或所用球员当前不可用，请刷新页面后重试。",
+                "提交失敗，挑戰實例或所用球員目前不可用，請重新整理頁面後重試。",
+                "Submit failed; the challenge instance or selected players are currently unavailable. Refresh the page and retry.",
+            ],
             "sbccount.btntext": ["SBC计数：%1", "SBC計數：%1", "SBC count: %1"],
             "sbccount.popupt": [
                 "SBC计数说明",
@@ -3444,9 +3449,9 @@
                 "Bulk Open Notice - %1",
             ],
             "openpack.storebtn.popupm": [
-                "【自动化功能】将自动开启所选已拥有组合包并按规则处理物品，请谨慎使用：重复球员和物品会被自动发到仓库/转会清单或快速出售，部分重复物品可能以 0 金币出售，且无法撤销；确认没有需要保留的卡再开启。仅开所选可交易版本、不购买新包；仓库或清单已满、遇错或无法分配时停止，不自动重试；暂停在处理完当前包后生效。",
-                "【自動化功能】將自動開啟所選已擁有組合包並按規則處理物品，請謹慎使用：重複球員和物品會被自動發到倉庫／轉會清單或快速出售，部分重複物品可能以 0 金幣出售，且無法撤銷；確認沒有需要保留的卡再開啟。僅開所選可交易版本、不購買新包；倉庫或清單已滿、遇錯或無法分配時停止，不自動重試；暫停在處理完當前包後生效。",
-                "[Automated feature] Opens your selected owned packs and handles items automatically—use with caution. Duplicate players and items are sent to storage/transfer list or quick-sold automatically; some duplicates may be sold for 0 coins, and this cannot be undone. Open only after confirming there are no cards you want to keep. It opens only the selected tradeability variant and never buys packs. It stops on full storage/list, errors, or unassignable items, with no automatic retries; pause takes effect after the current pack.",
+                "【实验功能】将自动开启所选已拥有组合包并按规则处理物品，请谨慎使用！重复球员和物品会被自动发到仓库/转会清单或快速出售，部分重复物品可能以 0 金币出售。仓库或清单已满、遇错或无法分配时停止，不自动重试。确认后本次使用插件将不再提示。",
+                "【實驗功能】將自動開啟所選已擁有組合包並按規則處理物品，請謹慎使用！重複球員和物品會被自動發到倉庫／轉會清單或快速出售，部分重複物品可能以 0 金幣出售。倉庫或清單已滿、遇錯或無法分配時停止，不自動重試。確認後本次使用插件將不再提示。",
+                "[Experimental] Opens your selected owned packs and handles items automatically—use with caution! Duplicate players and items are sent to storage/transfer list or quick-sold automatically; some duplicates may be sold for 0 coins. It stops on full storage/list, errors, or unassignable items, with no automatic retries. After confirming, this prompt will not show again.",
             ],
             "openpack.busy": ["已有自动开包任务正在运行。", "已有自動開包任務正在執行。", "An auto-opening job is already running."],
             "openpack.invalidquantity": ["请输入有效的整数数量，并选择包的可交易版本。", "請輸入有效的整數數量，並選擇包的可交易版本。", "Enter a valid whole quantity and select the pack tradeability variant."],
@@ -16060,10 +16065,16 @@
                                                                         0,
                                                                     );
                                                                 } else {
-                                                                    const submitErrCode =
+                                                                const submitErrCode =
                                                                         ttt.error && ttt.error.code != null
                                                                             ? ttt.error.code
                                                                             : ttt.status;
+                                                                    // 521 才算服务端限流/限制；404/475 等归为挑战实例已被消费/过期或所交物品后端不可用，
+                                                                    // 两类分开记录 reason 和提示，不再非 521 也兜底成 BAN 提示。
+                                                                    const isRateLimited = ttt.status == 521;
+                                                                    const rejectReason = isRateLimited
+                                                                        ? "fastsbc.error_5"
+                                                                        : "fastsbc.error_6";
                                                                     LOG.warn("sbc", "一键完成·提交被拒", {
                                                                         challenge: challenge.id,
                                                                         success: !!ttt.success,
@@ -16075,29 +16086,11 @@
                                                                             ttt.data && typeof ttt.data === "object" && !Array.isArray(ttt.data)
                                                                                 ? Object.keys(ttt.data)
                                                                                 : undefined,
-                                                                        judged521: ttt.status == 521,
+                                                                        judged521: isRateLimited,
+                                                                        rejectReason,
                                                                     });
-                                                                    if (
-                                                                        ttt.status ==
-                                                                        521
-                                                                    ) {
-                                                                        events.notice(
-                                                                            "fastsbc.error_5",
-                                                                            2,
-                                                                        );
-                                                                    } else {
-                                                                        services.Notification.queue(
-                                                                            [
-                                                                                services.Localization.localize(
-                                                                                    "notification.sbcChallenges.failedToSubmit",
-                                                                                ),
-                                                                                UINotificationType.NEGATIVE,
-                                                                            ],
-                                                                        );
-                                                                    }
-                                                                    events.autoRepeatStop(
-                                                                        "fastsbc.error_5",
-                                                                    );
+                                                                    events.notice(rejectReason, 2);
+                                                                    events.autoRepeatStop(rejectReason);
                                                                 }
                                                             },
                                                         );
@@ -16296,6 +16289,12 @@
             );
             await events.wait(1.5, 2.5);
             if (!autoSbcJob || !autoSbcJob.active) return;
+            // 上一轮提交已消耗球员，触发未分配缓存刷新，避免下一轮选到已离队/已入队的卡。
+            try {
+                services.Item.requestUnassignedItems();
+            } catch (e) {
+                LOG.debug("sbc", "自动再来刷新未分配缓存失败", { err: String(e) });
+            }
             events.showLoader();
             events.isSBCCache(job.setId, job.challengeId);
         };
@@ -19688,7 +19687,6 @@
             );
             if (!sets.length) { events.notice("daily.none", 1); return; }
             const total = _.sumBy(sets, events.dailyLeft);
-            const order = sets.map((s) => `${s.name} ×${events.dailyLeft(s)}`).join(" → ");
             const options = [
                 { labelEnum: enums.UIDialogOptions.OK },
                 { labelEnum: enums.UIDialogOptions.CANCEL },
@@ -19710,10 +19708,6 @@
             body.appendChild(events.createElementWithConfig("div", {
                 textContent: fy("daily.panel.tip"),
                 style: { fontSize: ".9rem", lineHeight: 1.5, margin: "0 0 .6rem", color: "#f2c9c9" },
-            }));
-            body.appendChild(events.createElementWithConfig("div", {
-                textContent: fy(["daily.panel.order", order]),
-                style: { fontSize: ".9rem", lineHeight: 1.5, margin: ".35rem 0" },
             }));
             const label = document.createElement("label");
             label.className = "fsu-daily-opt";
@@ -21494,6 +21488,11 @@
                 events.notice("openpack.invalidquantity", 2);
                 return;
             }
+            // 风险提示已确认过：跳过弹窗，直接按全部数量开包（与快捷任务记忆提示同口径）。
+            if (info.base && info.base.openpackTips) {
+                events.openPacks(packId, packName, packCount, tradable);
+                return;
+            }
             const options = [
                 { labelEnum: enums.UIDialogOptions.OK },
                 { labelEnum: enums.UIDialogOptions.CANCEL },
@@ -21635,6 +21634,7 @@
                 e.unobserve(popupController);
                 if (z == enums.UIDialogOptions.OK && !confirmed) {
                     confirmed = true;
+                    if (info.base) info.base.openpackTips = true;
                     const quantity = Number(numberInput.getValue());
                     if (!Number.isInteger(quantity) || quantity < 1 || quantity > packCount) {
                         events.notice("openpack.invalidquantity", 2);

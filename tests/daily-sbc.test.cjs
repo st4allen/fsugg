@@ -28,7 +28,7 @@ test("all daily SBC messages parse at runtime and exist in three languages", () 
     const loc = parseLocalization();
     const keys = [
         "daily.tab", "daily.btn", "daily.bar.todo", "daily.bar.done",
-        "daily.panel.title", "daily.panel.order", "daily.goldopt",
+        "daily.panel.title", "daily.goldopt",
         "daily.step.build", "daily.step.submit", "daily.step.pack",
         "daily.summary", "daily.stop.inventory", "daily.stop.load",
         "daily.stop.save", "daily.stop.submit", "daily.stop.closed",
