@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.4-beta.77
+// @version      27.1.4-beta.78
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -618,7 +618,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.4-beta.77";
+        const FSU_VERSION = "27.1.4-beta.78";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -2164,9 +2164,9 @@
             "daily.panel.title": ["一键完成每日 SBC", "一鍵完成每日 SBC", "Complete daily SBCs"],
             "daily.panel.order": ["顺序：%1", "順序：%1", "Order: %1"],
             "daily.panel.tip": [
-                "【实验功能】本功能会自动批量提交每日 SBC，请谨慎使用：频繁、过量的自动提交可能触发 EA 限制甚至封号；过程中会自动消耗俱乐部和仓库里的球员，可能用掉你想保留的卡，提交前请确认没有留用球员。它按 铜→银→金 顺序处理今日剩余 SBC，凑不齐阵容、库存不足或提交失败时自动停下；金卡奖励包默认不开。",
-                "【實驗功能】此功能會自動批量提交每日 SBC，請謹慎使用：頻繁、過量的自動提交可能觸發 EA 限制甚至封號；過程中會自動消耗俱樂部和倉庫裡的球員，可能用掉你想保留的卡，提交前請確認沒有留用球員。它按 銅→銀→金 順序處理今日剩餘 SBC，湊不齊陣容、庫存不足或提交失敗時自動停下；金卡獎勵包預設不開。",
-                "[Experimental] This feature auto-submits daily SBCs in batches—use it with caution. Frequent or excessive automated submissions may trigger EA restrictions or even a ban. It consumes players from your club and storage automatically and may use cards you wanted to keep; make sure there are no cards you want to hold before submitting. It processes today's remaining SBCs in bronze → silver → gold order and stops when no valid squad can be assembled, inventory is short, or a submission fails. Gold reward packs stay closed by default.",
+                "【实验功能】本功能会自动批量提交每日 SBC，请谨慎使用：频繁、过量的自动提交可能触发 EA 的使用限制，影响账号正常使用；过程中会自动消耗俱乐部和仓库里的球员，可能用掉你想保留的卡，提交前请确认没有留用球员。它按 铜→银→金 顺序处理今日剩余 SBC，凑不齐阵容、库存不足或提交失败时自动停下；金卡奖励包默认不开。",
+                "【實驗功能】此功能會自動批量提交每日 SBC，請謹慎使用：頻繁、過量的自動提交可能觸發 EA 的使用限制，影響帳號正常使用；過程中會自動消耗俱樂部和倉庫裡的球員，可能用掉你想保留的卡，提交前請確認沒有留用球員。它按 銅→銀→金 順序處理今日剩餘 SBC，湊不齊陣容、庫存不足或提交失敗時自動停下；金卡獎勵包預設不開。",
+                "[Experimental] This feature auto-submits daily SBCs in batches—use it with caution. Frequent or excessive automated submissions may trigger EA usage restrictions and interfere with normal account use. It consumes players from your club and storage automatically and may use cards you wanted to keep; make sure there are no cards you want to hold before submitting. It processes today's remaining SBCs in bronze → silver → gold order and stops when no valid squad can be assembled, inventory is short, or a submission fails. Gold reward packs stay closed by default.",
             ],
             "daily.start": ["开始", "開始", "Start"],
             "daily.running": ["进行中…", "進行中…", "Running…"],
