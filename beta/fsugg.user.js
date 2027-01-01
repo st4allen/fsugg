@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FSUGG
 // @namespace    https://github.com/st4allen/fsugg
-// @version      27.1.4-beta.79
+// @version      27.1.4-beta.80
 // @description  【FSUGG】 FC27 Web App 社区增强：库存/积分 SBC 求解、自动开包、溢价物品清单、转会价格与锁卡保护
 // @author       st4allen / 主打心平气和; based on FSU by Futcd_kcka
 // @copyright    Original work by Futcd_kcka (FSU)
@@ -619,7 +619,7 @@
         };
 
         //27.0.6 结构化日志内核：分级(debug/info/warn/error) + 模块 + 上下文，用于定位问题和一键报 bug
-        const FSU_VERSION = "27.1.4-beta.79";
+        const FSU_VERSION = "27.1.4-beta.80";
         // 挂到 info 而非顶层 const：vm 分块 eval 的测试只能访问 context 上的对象属性。
         // 运行时通道：beta 构建版本号带 -beta.N 后缀，stable / Greasy Fork 镜像无后缀
         info.IS_BETA = /-beta\./.test(
@@ -3765,23 +3765,21 @@
             }
             const startedAt = Date.now();
             const logPath = LOG.path(url);
+            //27.1.4 未显式传超时的外部请求统一兜底 25s，避免连接挂起后 Promise 永久 pending、loader 常驻
+            const effTimeout = timeout || 25000;
             return new Promise((resolve, reject) => {
                 GM_xmlhttpRequest({
                     method: method,
                     url: url,
                     data: body ? body : null,
-                    ...(timeout
-                        ? {
-                              timeout,
-                              ontimeout: () => {
-                                  LOG.warn("net", `${method} ${logPath} 超时`, {
-                                      ms: Date.now() - startedAt,
-                                      timeout,
-                                  });
-                                  reject(new Error("request timeout"));
-                              },
-                          }
-                        : {}),
+                    timeout: effTimeout,
+                    ontimeout: () => {
+                        LOG.warn("net", `${method} ${logPath} 超时`, {
+                            ms: Date.now() - startedAt,
+                            timeout: effTimeout,
+                        });
+                        reject(new Error("request timeout"));
+                    },
                     headers: {
                         "User-Agent": navigator.userAgent,
                         "Content-Type": cType ? cType : "application/json",
@@ -13067,10 +13065,13 @@
                 //25.04 剔除掉likes低于0的方案
                 list = _.filter(list, (i) => i.likes >= 0);
 
-                if (list && list.length == 0) {
-                    console.warn("[FSU][Template] no candidate plans found", {
+                if (!list || list.length == 0) {
+                    LOG.warn("sbc", "方案填充·无可加载方案", {
                         type,
+                        challenge: e.challenge.id,
                     });
+                    events.notice("notice.squaderror", 2);
+                    events.hideLoader();
                     return;
                 }
                 if (fsu && fsu.templatePlan) {
@@ -13466,13 +13467,33 @@
                     : type == 2
                       ? `https://www.futbin.org/futbin/api/${info.base.year}/getSquadByID?squadId=${id}&platform=${platform}`
                       : `https://www.fut.gg/api/squads/${id}`;
-
+            const startedAt = Date.now();
+            LOG.debug("sbc", "方案请求·开始", {
+                type,
+                id,
+                year: info.base.year,
+                platform,
+                url: LOG.path(url),
+            });
             try {
-                const futBinResponse = await events.externalRequest("GET", url);
+                const futBinResponse = await events.externalRequest(
+                    "GET",
+                    url,
+                    undefined,
+                    undefined,
+                    20000,
+                );
                 const data =
                     JSON.parse(futBinResponse)[
                         type == 2 ? "squad_data" : "data"
                     ];
+                LOG.debug("sbc", "方案请求·返回", {
+                    type,
+                    id,
+                    ms: Date.now() - startedAt,
+                    bytes: (futBinResponse || "").length,
+                    hasData: !!data,
+                });
                 if (data) {
                     //26.05 记录futbinId和价格
                     if (type == 2) {
@@ -13485,19 +13506,22 @@
                     }
                     return data;
                 } else {
+                    LOG.warn("sbc", "方案请求·返回空数据", { type, id, url: LOG.path(url) });
                     events.notice("notice.squaderror", 2);
                     events.hideLoader();
                     return false;
                 }
             } catch (error) {
+                LOG.warn("sbc", "方案请求·失败", {
+                    type,
+                    id,
+                    ms: Date.now() - startedAt,
+                    url: LOG.path(url),
+                    error: String((error && (error.status || error.message)) || error),
+                });
                 events.noticeOnce("loaderror", fy("notice.loaderror") + error, 2);
-                if (
-                    document
-                        .querySelector(".ut-click-shield")
-                        .classList.contains("showing")
-                ) {
-                    events.hideLoader();
-                }
+                //失败/超时/解析异常都直接关闭 loader，不再依赖遮罩是否处于 showing 状态
+                events.hideLoader();
                 throw error;
             }
         };
@@ -22663,6 +22687,17 @@
                                         { source, type },
                                         error,
                                     );
+                                    LOG.warn("sbc", "方案填充·流程异常终止", {
+                                        source,
+                                        type,
+                                        error: String(
+                                            (error &&
+                                                (error.status || error.message)) ||
+                                                error,
+                                        ),
+                                    });
+                                    //兜底：任何未被内部消化的异常都关闭 loader 并复位按钮态，避免遮罩常驻
+                                    events.hideLoader();
                                 });
                                 return request;
                             };
