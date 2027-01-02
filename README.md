@@ -47,6 +47,7 @@
 | [如何发布](./docs/release-guide.md) | Pages 一次性设置、版本、标签、上线检查与回滚 |
 | [Cloudflare 镜像](./docs/cloudflare-pages-guide.md) | 同版本产物上传及更新源边界 |
 | [开发与接手指南](./docs/development-guide.md) | 架构、源码定位、调试经验与 AI 接手 |
+| [金币流失排查分析](./docs/analysis/27.1.3-coins-loss-investigation.md) | 源码枚举金币／球员卡变动路径，定位支出方向与缺口 |
 
 ## 参与贡献
 

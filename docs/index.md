@@ -20,3 +20,7 @@
 - [如何发布](./release-guide.md)：首次启用 GitHub Pages、版本与标签、发布验收、失败恢复。
 - [Cloudflare Pages 镜像](./cloudflare-pages-guide.md)：手动部署同一版本，后续自动同步边界。
 - [27.1.1 发布说明](./releases/v27.1.1.md)：用户版发布正文。
+
+## 技术分析
+
+- [金币流失反馈排查（27.1.3）](./analysis/27.1.3-coins-loss-investigation.md)：源码枚举所有金币 / 球员卡变动路径，定位唯一真实支出方向与保护缺口。

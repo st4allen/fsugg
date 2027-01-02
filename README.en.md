@@ -49,6 +49,7 @@ The detailed guides are currently maintained in Chinese; code identifiers and co
 | [How to release](./docs/release-guide.md) | Pages setup, versions, tags, verification and rollback |
 | [Cloudflare mirror](./docs/cloudflare-pages-guide.md) | Same-version deployment and update-source boundaries |
 | [Development handoff](./docs/development-guide.md) | Architecture, debugging lessons and AI onboarding |
+| [Coins-loss investigation](./docs/analysis/27.1.3-coins-loss-investigation.md) | Source-level audit of coins/player-card paths and remaining gaps |
 
 ## Contributing
 
